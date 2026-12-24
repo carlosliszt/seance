@@ -1,10 +1,10 @@
 # ⛧ seance
 
-**Test Bukkit plugins with players that aren't there.** Your tests start a real 1.8.8 server, connect players to it
-over the network and check what each one sees.
+**Test Bukkit plugins with players that aren't there.** Your tests start a real server, from 1.8 to
+26.4, connect players to it over the network and check what each one sees.
 
 ![Java 17](https://img.shields.io/badge/Java-17-8b0000?style=flat-square)
-![Minecraft 1.8.8](https://img.shields.io/badge/Minecraft-1.8.8-8b0000?style=flat-square)
+![Minecraft 1.8 to 26.4](https://img.shields.io/badge/Minecraft-1.8_%E2%86%92_26.4-8b0000?style=flat-square)
 ![JUnit 5](https://img.shields.io/badge/JUnit-5-8b0000?style=flat-square)
 ![MIT](https://img.shields.io/badge/license-MIT-8b0000?style=flat-square)
 
@@ -32,6 +32,7 @@ class ClansTest {
 
 - **Nothing is simulated on the server:** NMS, packets, schedulers and other plugins work as they do in production.
 - **No sleeps:** every `expect` waits for the answer and continues as soon as it arrives.
+- **One test, every version:** the same code runs on any of them. Only the jar of the server changes.
 - **Useful failures:** the error shows the last things the player received and the menu that was open.
 - **Clean runs:** each test class gets a new server, in its own folder and on a free port.
 
@@ -58,11 +59,25 @@ test {
 | Setting | Variable | |
 |---|---|---|
 | `seance.server` | `SEANCE_SERVER` | Jar of the server. Without it, the tests are skipped |
-| `seance.java` | `SEANCE_JAVA` | Java that runs the server. The default is the one running the tests |
+| `seance.java` | `SEANCE_JAVA` | Java that runs the server (see below). The default is the one running the tests |
 | `seance.eula` | `SEANCE_EULA` | `true` if you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) |
 
 seance doesn't download servers or accept the EULA for you. On its first start, Paper itself downloads the original
 server and patches it. The result is kept in `~/.seance`, so the next starts are faster.
+
+### Versions
+
+The version is found by asking the server, so there is nothing to configure. Your tests always run on Java 17 or newer,
+but each server needs its own:
+
+| Server | Java |
+|---|---|
+| 1.8 to 1.16.5 | 8 |
+| 1.17 to 1.20.4 | 17 |
+| 1.20.5 to 1.21.11 | 21 |
+| 26.1 to 26.4.1 | 25 |
+
+Texts of the game that are not from the chat, such as death messages, come as the key of their translation.
 
 ## What a player can do
 
@@ -71,7 +86,7 @@ server and patches it. The result is kept in `~/.seance`, so the next starts are
 | `run`, `say`, `complete` | Commands, chat and tab completion |
 | `expectMessage`, `expectNoMessage`, `expectTitle` | What was written to the player |
 | `expectMessage(...).click(...)` | Clicks on a text that runs a command |
-| `expectMenu` | An open menu, with `click`, `rightClick`, `expectItem` and `close` |
+| `expectMenu` | An open menu, with `click`, `rightClick`, `expectItem`, `expectClosed` and `close` |
 | `expectItem`, `useItem`, `getInventory` | Items being carried |
 | `expectSidebar`, `getSidebar` | The scoreboard |
 | `expectKick`, `respawn`, `getHealth`, `getX` | The rest |
@@ -79,7 +94,7 @@ server and patches it. The result is kept in `~/.seance`, so the next starts are
 Texts are compared without colors, and a part of them is enough. Messages, titles and menus are returned only once, so
 the same command can be repeated and checked again.
 
-The server has `console`, `op`, `expectLog` and `getDirectory`.
+The server has `console`, `op`, `expectLog`, `getVersion` and `getDirectory`.
 
 ## Preparing the server
 
@@ -98,7 +113,7 @@ static final SeanceExtension SERVER = SeanceExtension.with(server -> server
 Without JUnit, use `TestServer.builder()` and close the server at the end.
 
 After a run, the server stays in `build/seance/<test class>`. `console.log` has its output, and `players` has everything
-seen by each player of a failed test.
+seen by each player of a failed test, even if they had already left.
 
 ## Trying the example
 
@@ -108,15 +123,35 @@ seen by each player of a failed test.
 ./gradlew build -Pseance.server=/path/to/paper-1.8.8.jar -Pseance.java=/path/to/jdk8 -Pseance.eula=true
 ```
 
+The plugin is compiled once, for 1.8, and the same tests pass on newer servers.
+
+### On GitHub Actions
+
+[This workflow](.github/workflows/build.yml) runs the tests on six versions of Paper. It checks the hash of each download
+and fails if a test was skipped. Copying it means accepting the EULA in your own project.
+
+## Inside the library
+
+| Package | |
+|---|---|
+| `server` | Starts, prepares and stops the server |
+| `player`, `inventory` | What a test uses: players, messages, menus and items |
+| `junit` | The JUnit extension |
+| `client` | The connection of a player: login, configuration and game |
+| `protocol` | How packets, items, texts and the scoreboard are written in each version |
+
+Packet numbers and item components are in two text files, [packets.txt](library/src/main/resources/io/github/carlosliszt/seance/protocol/packet/packets.txt)
+and [components.txt](library/src/main/resources/io/github/carlosliszt/seance/protocol/item/components.txt), with only what
+changed in each version.
+
 ## Limitations
 
-- Only 1.8 servers for now, in offline mode.
+- The server runs in offline mode. Snapshots and versions newer than 26.4.1 are refused.
 - Players stand still: there is no walking, breaking, placing or fighting yet. They don't fall either, so flying is
   allowed on the server.
 - Starting a server takes some seconds. For rules that don't depend on it, use plain unit tests or
   [MockBukkit](https://github.com/MockBukkit/MockBukkit).
 - Players only connect to this computer. This can't be used to send bots to other servers.
-- CI has no server jar, so it only runs the tests that don't need one.
 
 ## License
 
