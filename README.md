@@ -1,0 +1,123 @@
+# ⛧ seance
+
+**Test Bukkit plugins with players that aren't there.** Your tests start a real 1.8.8 server, connect players to it
+over the network and check what each one sees.
+
+![Java 17](https://img.shields.io/badge/Java-17-8b0000?style=flat-square)
+![Minecraft 1.8.8](https://img.shields.io/badge/Minecraft-1.8.8-8b0000?style=flat-square)
+![JUnit 5](https://img.shields.io/badge/JUnit-5-8b0000?style=flat-square)
+![MIT](https://img.shields.io/badge/license-MIT-8b0000?style=flat-square)
+
+```java
+@PluginTest("build/libs/clans.jar")
+class ClansTest {
+
+    @Test
+    void acceptsAnInvitation(TestServer server) {
+        TestPlayer bob = server.join("Bob");
+        TestPlayer ana = server.join("Ana");
+
+        bob.run("/clan create ABC");
+        bob.run("/clan invite Ana");
+        ana.expectMessage("Bob invited you to ABC");
+
+        ana.run("/clan menu");
+        ana.expectMenu("Clan invitation").click("Accept");
+
+        bob.expectMessage("Ana joined the clan");
+        ana.expectSidebar("Tag: ABC");
+    }
+}
+```
+
+- **Nothing is simulated on the server:** NMS, packets, schedulers and other plugins work as they do in production.
+- **No sleeps:** every `expect` waits for the answer and continues as soon as it arrives.
+- **Useful failures:** the error shows the last things the player received and the menu that was open.
+- **Clean runs:** each test class gets a new server, in its own folder and on a free port.
+
+## Setup
+
+```groovy
+repositories {
+    maven { url 'https://jitpack.io' }
+}
+
+dependencies {
+    testImplementation 'com.github.carlosliszt:seance:1.0.0'
+}
+
+test {
+    dependsOn jar
+    useJUnitPlatform()
+    systemProperty 'seance.server', 'C:/servers/paper-1.8.8.jar'
+    systemProperty 'seance.java', 'C:/java/jdk8'
+    systemProperty 'seance.eula', 'true'
+}
+```
+
+| Setting | Variable | |
+|---|---|---|
+| `seance.server` | `SEANCE_SERVER` | Jar of the server. Without it, the tests are skipped |
+| `seance.java` | `SEANCE_JAVA` | Java that runs the server. The default is the one running the tests |
+| `seance.eula` | `SEANCE_EULA` | `true` if you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) |
+
+seance doesn't download servers or accept the EULA for you. On its first start, Paper itself downloads the original
+server and patches it. The result is kept in `~/.seance`, so the next starts are faster.
+
+## What a player can do
+
+| | |
+|---|---|
+| `run`, `say`, `complete` | Commands, chat and tab completion |
+| `expectMessage`, `expectNoMessage`, `expectTitle` | What was written to the player |
+| `expectMessage(...).click(...)` | Clicks on a text that runs a command |
+| `expectMenu` | An open menu, with `click`, `rightClick`, `expectItem` and `close` |
+| `expectItem`, `useItem`, `getInventory` | Items being carried |
+| `expectSidebar`, `getSidebar` | The scoreboard |
+| `expectKick`, `respawn`, `getHealth`, `getX` | The rest |
+
+Texts are compared without colors, and a part of them is enough. Messages, titles and menus are returned only once, so
+the same command can be repeated and checked again.
+
+The server has `console`, `op`, `expectLog` and `getDirectory`.
+
+## Preparing the server
+
+For configuration files, more plugins or environment variables, register the extension yourself:
+
+```java
+@RegisterExtension
+static final SeanceExtension SERVER = SeanceExtension.with(server -> server
+        .plugin(Path.of("build/libs/clans.jar"))
+        .plugin(Path.of("libs/ProtocolLib.jar"))
+        .file("plugins/Clans/config.yml", "max-members: 2")
+        .environment("DATABASE_PORT", "3307")
+        .behindBungeeCord());
+```
+
+Without JUnit, use `TestServer.builder()` and close the server at the end.
+
+After a run, the server stays in `build/seance/<test class>`. `console.log` has its output, and `players` has everything
+seen by each player of a failed test.
+
+## Trying the example
+
+[example](example) has the plugin above and its tests:
+
+```
+./gradlew build -Pseance.server=/path/to/paper-1.8.8.jar -Pseance.java=/path/to/jdk8 -Pseance.eula=true
+```
+
+## Limitations
+
+- Only 1.8 servers for now, in offline mode.
+- Players stand still: there is no walking, breaking, placing or fighting yet. They don't fall either, so flying is
+  allowed on the server.
+- Starting a server takes some seconds. For rules that don't depend on it, use plain unit tests or
+  [MockBukkit](https://github.com/MockBukkit/MockBukkit).
+- Players only connect to this computer. This can't be used to send bots to other servers.
+- CI has no server jar, so it only runs the tests that don't need one.
+
+## License
+
+[MIT](LICENSE)
