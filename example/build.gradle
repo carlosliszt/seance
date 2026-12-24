@@ -1,0 +1,22 @@
+dependencies {
+    compileOnly('org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT') { transitive = false }
+    testImplementation project(':library')
+}
+
+compileJava {
+    options.release = 8
+    options.compilerArgs << '-Xlint:-options'
+}
+
+jar {
+    archiveFileName = 'clans.jar'
+}
+
+test {
+    dependsOn jar
+    inputs.file(jar.archiveFile)
+    ['seance.server', 'seance.java', 'seance.eula'].each { name ->
+        def value = providers.gradleProperty(name).orNull
+        if (value != null) systemProperty name, value
+    }
+}
