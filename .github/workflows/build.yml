@@ -10,13 +10,59 @@ permissions:
 
 jobs:
   build:
+    name: Paper ${{ matrix.paper }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - paper: 1.8.8-445
+            java: 8
+            sha256: 7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86
+          - paper: 1.12.2-1620
+            java: 8
+            sha256: 3a2041807f492dcdc34ebb324a287414946e3e05ec3df6fd03f5b5f7d9afc210
+          - paper: 1.16.5-794
+            java: 8
+            sha256: e67da4851d08cde378ab2b89be58849238c303351ed2482181a99c2c2b489276
+          - paper: 1.19.4-550
+            java: 17
+            sha256: e587d78cba3e99ef8c4bc24cf20cc3bdbbe89e33b0b572070446af4eb6be5ccf
+          - paper: 1.21.11-133
+            java: 21
+            sha256: 2b1e11c038d4ea44d7932c3bbd00c41b120f7e5b7824dd008fdc4dd18e5e8db1
+          - paper: 26.4.1-88
+            java: 25
+            sha256: 063a920abf3c9ee50c1e17dae69cf6b15716790c3bd7c033f799d0e52052c06c
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: |
+            ${{ matrix.java }}
+            17
           cache: gradle
-      - run: ./gradlew build
+      - name: Download Paper
+        env:
+          PAPER: ${{ matrix.paper }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/paper.jar" "https://fill-data.papermc.io/v1/objects/$SHA256/paper-$PAPER.jar"
+          echo "$SHA256  $RUNNER_TEMP/paper.jar" | sha256sum -c
+      - name: Build
+        run: |
+          export SEANCE_SERVER="$RUNNER_TEMP/paper.jar" SEANCE_JAVA="$JAVA_HOME_${{ matrix.java }}_X64" SEANCE_EULA=true
+          ./gradlew build
+      - name: Check that no test was skipped
+        run: |
+          if grep -l '<skipped' */build/test-results/test/*.xml; then exit 1; fi
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: servers-${{ matrix.paper }}
+          path: |
+            example/build/seance/*/console.log
+            example/build/seance/*/players
+            example/build/reports/tests
