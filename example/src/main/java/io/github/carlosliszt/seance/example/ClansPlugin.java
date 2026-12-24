@@ -8,6 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -43,6 +44,7 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
 
     private static final String MENU = "Clan invitation";
     private static final String CHANNEL = "clans:members";
+    private static final int SPAWN = 100;
 
     /**
      * Marks the menu, whose title can't be read in the same way in every version.
@@ -65,6 +67,9 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(base, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
         getServer().getMessenger().registerIncomingPluginChannel(this, CHANNEL, this::answer);
+        // Players appear on the highest block, which could be the base
+        World world = getServer().getWorlds().get(0);
+        world.setSpawnLocation(SPAWN, world.getHighestBlockYAt(SPAWN, SPAWN), SPAWN);
     }
 
     @Override
