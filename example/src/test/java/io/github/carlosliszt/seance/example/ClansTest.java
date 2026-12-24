@@ -114,6 +114,14 @@ class ClansTest {
     }
 
     @Test
+    void walksRightAfterJoining(TestServer server) {
+        for (int i = 0; i < 5; i++) {
+            TestPlayer player = server.join("Walker" + i);
+            assertTrue(player.walkTo(player.getX() + 1, player.getY(), player.getZ()));
+        }
+    }
+
+    @Test
     void saysWhyAPlayerWasKicked(TestServer server) {
         TestPlayer bob = server.join("Bob");
         server.console("kick Bob See you");

@@ -6,6 +6,7 @@ package io.github.carlosliszt.seance.example;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -20,6 +21,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.DisplaySlot;
@@ -40,6 +42,7 @@ import java.util.UUID;
 public final class ClansPlugin extends JavaPlugin implements Listener {
 
     private static final String MENU = "Clan invitation";
+    private static final String CHANNEL = "clans:members";
 
     /**
      * Marks the menu, whose title can't be read in the same way in every version.
@@ -54,10 +57,14 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
 
     private final Map<UUID, Clan> clans = new HashMap<>();
     private final Map<UUID, Clan> invitations = new HashMap<>();
+    private final ClanBase base = new ClanBase(player -> clans.containsKey(player.getUniqueId()));
 
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getPluginManager().registerEvents(base, this);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
+        getServer().getMessenger().registerIncomingPluginChannel(this, CHANNEL, this::answer);
     }
 
     @Override
@@ -67,6 +74,7 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
         if (args.length == 2 && args[0].equals("create")) create(player, args[1]);
         else if (args.length == 2 && args[0].equals("invite")) invite(player, Bukkit.getPlayerExact(args[1]));
         else if (args.length == 1 && args[0].equals("menu")) openMenu(player);
+        else if (args.length == 1 && args[0].equals("base")) visitBase(player);
         else return false;
         return true;
     }
@@ -89,6 +97,30 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
         invitations.put(target.getUniqueId(), clan);
         target.sendMessage(ChatColor.YELLOW + player.getName() + " invited you to " + clan.tag + ".");
         target.sendTitle(ChatColor.GOLD + "Invitation", clan.tag);
+    }
+
+    /**
+     * Takes the player to the base, with something to write and to build.
+     */
+    private void visitBase(Player player) {
+        base.visit(player);
+        player.setGameMode(GameMode.SURVIVAL);
+        PlayerInventory inventory = player.getInventory();
+        inventory.setItem(0, item(Material.STONE, "Wall", "To build", 4));
+        inventory.setItem(1, item(Material.SIGN, "Notice", "To write"));
+        inventory.setItem(2, item(Material.BOOK_AND_QUILL, "Rules", "To write"));
+        player.setLevel(30);
+        // The entities only appear to the player in the next tick
+        String message = ChatColor.GREEN + "This is the base of the clans.";
+        getServer().getScheduler().runTaskLater(this, () -> player.sendMessage(message), 2);
+    }
+
+    /**
+     * Tells a mod how many members the clan of the player has.
+     */
+    private void answer(String channel, Player player, byte[] message) {
+        Clan clan = clans.get(player.getUniqueId());
+        player.sendPluginMessage(this, CHANNEL, new byte[]{(byte) (clan == null ? 0 : clan.members.size())});
     }
 
     private void openMenu(Player player) {
@@ -119,7 +151,11 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
     }
 
     private static ItemStack item(Material material, String name, String lore) {
-        ItemStack item = new ItemStack(material);
+        return item(material, name, lore, 1);
+    }
+
+    private static ItemStack item(Material material, String name, String lore, int amount) {
+        ItemStack item = new ItemStack(material, amount);
         ItemMeta meta = item.getItemMeta();
         meta.setDisplayName(name);
         meta.setLore(Arrays.asList(ChatColor.GRAY + lore));
