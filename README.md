@@ -86,15 +86,50 @@ Texts of the game that are not from the chat, such as death messages, come as th
 | | |
 |---|---|
 | `run`, `say`, `complete` | Commands, chat and tab completion |
-| `expectMessage`, `expectNoMessage`, `expectTitle` | What was written to the player |
-| `expectMessage(...).click(...)` | Clicks on a text that runs a command |
-| `expectMenu` | An open menu, with `click`, `rightClick`, `expectItem`, `expectClosed` and `close` |
-| `expectItem`, `useItem`, `getInventory` | Items being carried |
+| `expectMessage`, `expectNoMessage`, `expectTitle`, `expectActionBar` | What was written to the player |
+| `expectMessage(...).click(...)`, `.getHover(...)` | Texts that run a command or show another text |
+| `expectMenu`, `openInventory` | Menus and the inventory (see below) |
+| `expectItem`, `getInventory`, `hold`, `useItem`, `dropItem` | Items being carried |
+| `walkTo`, `look`, `lookAt`, `expectAt` | Regions, portals and teleports |
+| `expectEntity`, `expectEntityAt`, `getEntities` | Players, mobs, NPCs and holograms, with `attack`, `interact` and `expectGone` |
+| `breakBlock`, `placeBlock`, `hitBlock`, `clickBlock` | Blocks, checked with `expectBroken`, `expectPlaced` and the opposite of each |
+| `writeSign`, `writeBook`, `signBook`, `expectBook` | Signs and books |
+| `listenTo`, `sendPluginMessage`, `expectPluginMessage` | Data exchanged with mods |
 | `expectSidebar`, `getSidebar` | The scoreboard |
 | `expectKick`, `respawn`, `getHealth`, `getX` | The rest |
 
 Texts are compared without colors, and a part of them is enough. Messages, titles and menus are returned only once, so
 the same command can be repeated and checked again.
+
+### In the world
+
+```java
+assertFalse(bob.walkTo(7.5, 101, 0.5));
+bob.expectMessage("Only members enter the vault");
+
+bob.expectEntity("Recruiter").interact();
+bob.expectMessage("Do you want to join a clan?");
+
+bob.breakBlock(2, 101, 1);
+bob.expectBroken(2, 101, 1);
+bob.placeBlock("Wall", 2, 101, 1);
+bob.expectPlaced(2, 101, 1);
+```
+
+`walkTo` goes in a straight line at the speed of a player. It returns `false` if the server moved the player before the
+end, because of a wall, a portal or a plugin. Hits and clicks have the same reach as in the game.
+
+### In menus
+
+```java
+Menu chest = bob.expectMenu("Bank");
+chest.shiftClick(chest.findCarried("Emerald"));
+chest.click("Emerald");
+chest.expectCursor("Emerald");
+chest.drag(9, 10);
+```
+
+There are also `rightClick`, `swap`, `drop`, `dropAll`, `clickOutside` and, for anvils, `rename`.
 
 The server has `console`, `op`, `expectLog`, `getVersion` and `getDirectory`.
 
@@ -137,7 +172,7 @@ and fails if a test was skipped. Copying it means accepting the EULA in your own
 | Package | |
 |---|---|
 | `server` | Starts, prepares and stops the server |
-| `player`, `inventory` | What a test uses: players, messages, menus and items |
+| `player`, `inventory`, `world` | What a test uses: players, messages, menus, items, entities and blocks |
 | `junit` | The JUnit extension |
 | `client` | The connection of a player: login, configuration and game |
 | `protocol` | How packets, items, texts and the scoreboard are written in each version |
@@ -149,8 +184,10 @@ changed in each version.
 ## Limitations
 
 - The server runs in offline mode. Snapshots and versions newer than 26.4.1 are refused.
-- Players stand still: there is no walking, breaking, placing or fighting yet. They don't fall either, so flying is
-  allowed on the server.
+- Players don't know the blocks of the world. They don't fall or go around walls, so `walkTo` needs the height, and flying
+  is allowed on the server. Of the blocks, only the changes are seen.
+- `breakBlock` leaves the time to the server, so hard blocks take as long as they do for a player.
+- Being pushed by a hit or an explosion doesn't move the player.
 - Starting a server takes some seconds. For rules that don't depend on it, use plain unit tests or
   [MockBukkit](https://github.com/MockBukkit/MockBukkit).
 - Players only connect to this computer. This can't be used to send bots to other servers.
