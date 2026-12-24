@@ -28,8 +28,15 @@ subprojects {
         options.encoding = 'UTF-8'
     }
 
+    javadoc {
+        options.encoding = 'UTF-8'
+    }
+
     test {
         useJUnitPlatform()
-        testLogging { events 'failed', 'skipped' }
+        testLogging {
+            events 'failed', 'skipped'
+            exceptionFormat = 'full'
+        }
     }
 }
