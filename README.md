@@ -91,20 +91,54 @@ Texts of the game that are not from the chat, such as death messages, come as th
 | | |
 |---|---|
 | `run`, `say`, `complete` | Commands, chat and tab completion |
-| `expectMessage`, `expectNoMessage`, `expectTitle`, `expectActionBar` | What was written to the player |
+| `expectMessage`, `expectNoMessage`, `expectTitle`, `expectActionBar`, `expectBossBar` | What was written to the player |
 | `expectMessage(...).click(...)`, `.getHover(...)` | Texts that run a command or show another text |
 | `expectMenu`, `openInventory` | Menus and the inventory (see below) |
 | `expectItem`, `getInventory`, `hold`, `useItem`, `dropItem` | Items being carried |
 | `walkTo`, `look`, `lookAt`, `expectAt` | Regions, portals and teleports |
+| `sneak`, `sprint`, `jump` | Moving in other ways, with `stopSneaking` and `stopSprinting` |
 | `expectEntity`, `expectEntityAt`, `getEntities` | Players, mobs, NPCs and holograms, with `attack`, `interact` and `expectGone` |
 | `breakBlock`, `placeBlock`, `hitBlock`, `clickBlock` | Blocks, checked with `expectBroken`, `expectPlaced` and the opposite of each |
 | `writeSign`, `writeBook`, `signBook`, `expectBook` | Signs and books |
 | `listenTo`, `sendPluginMessage`, `expectPluginMessage` | Data exchanged with mods |
 | `expectSidebar`, `getSidebar` | The scoreboard |
-| `expectKick`, `respawn`, `getHealth`, `getX` | The rest |
+| `expectTab`, `getTab`, `expectTabHeader`, `expectTabFooter` | The list of players, in the order of the game |
+| `expectSound`, `expectNoSound` | Sounds, with their volume and pitch |
+| `expectEffect`, `expectEffectEnd`, `getEffects` | Effects of potions |
+| `expectGameMode`, `expectLevel`, `getExperience`, `expectFood`, `getHealth` | The state of the player |
+| `expectKick`, `respawn`, `getX` | The rest |
 
-Texts are compared without colors, and a part of them is enough. Messages, titles and menus are returned only once, so
-the same command can be repeated and checked again.
+A part of a text is enough to find it. Messages, titles, sounds and menus are returned only once, so the same command can
+be repeated and checked again.
+
+### With colors
+
+Colors only matter when the wanted text has them:
+
+```java
+bob.expectMessage("Clan ABC created");
+bob.expectMessage("§aClan §lABC");
+ana.expectMenu("Clan invitation").click("§aAccept");
+ana.expectTab("§6[ABC] §fBob");
+```
+
+This works in every `expect` that looks for a text, and with the text of an item in a menu. Texts are returned without
+colors, and `getColoredText`, `getColoredName` and `getColoredLore` return them with codes. Colors that are not in the old
+list are written as `§x§f§f§8§0§0§0`.
+
+### Around the screen
+
+```java
+BossBar bar = bob.expectBossBar("Event");
+bar.expectProgress(0.5f);
+bar.expectGone();
+
+assertEquals(2, bob.expectSound("levelup").pitch(), 0.05);
+assertEquals(new Effect("speed", 2, 30), bob.expectEffect("speed"));
+```
+
+The names of the sounds changed in 1.9 and 1.13, so a part that is in all of them works in more versions. In 1.8 the boss
+bars are the dragons and withers that plugins show with a name.
 
 ### In the world
 
@@ -205,17 +239,19 @@ and fails if a test was skipped. Copying it means accepting the EULA in your own
 | `client` | The connection of a player: login, configuration and game |
 | `protocol` | How packets, items, texts and the scoreboard are written in each version |
 
-Packet numbers and item components are in two text files, [packets.txt](library/src/main/resources/io/github/carlosliszt/seance/protocol/packet/packets.txt)
-and [components.txt](library/src/main/resources/io/github/carlosliszt/seance/protocol/item/components.txt), with only what
-changed in each version.
+Packet numbers, item components and names of sounds are in text files with only what changed in each version:
+[packets.txt](library/src/main/resources/io/github/carlosliszt/seance/protocol/packet/packets.txt),
+[components.txt](library/src/main/resources/io/github/carlosliszt/seance/protocol/item/components.txt) and
+[sounds.txt](library/src/main/resources/io/github/carlosliszt/seance/protocol/sound/sounds.txt).
 
 ## Limitations
 
 - The server runs in offline mode. Snapshots and versions newer than 26.4.1 are refused.
 - Players don't know the blocks of the world. They don't fall or go around walls, so `walkTo` needs the height, and flying
-  is allowed on the server. Of the blocks, only the changes are seen.
+  is allowed on the server. A jump ends at the same height. Of the blocks, only the changes are seen.
 - `breakBlock` leaves the time to the server, so hard blocks take as long as they do for a player.
 - Being pushed by a hit or an explosion doesn't move the player.
+- Sounds that the game plays by itself, such as the ones of the own steps, are not heard.
 - Starting a server takes some seconds. For rules that don't depend on it, use plain unit tests or
   [MockBukkit](https://github.com/MockBukkit/MockBukkit).
 - Players only connect to this computer. This can't be used to send bots to other servers.
