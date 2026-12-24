@@ -13,6 +13,7 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Wither;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -22,6 +23,8 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
+import org.bukkit.event.player.PlayerToggleSprintEvent;
 
 import java.util.function.Predicate;
 
@@ -34,12 +37,14 @@ import java.util.function.Predicate;
 final class ClanBase implements Listener {
 
     private static final int FLOOR = 100;
+    private static final int HEAD = FLOOR + 2;
     private static final int SIZE = 8;
     private static final int VAULT = 5;
     private static final int WALL = -5;
     private static final String RECRUITER = "Recruiter";
 
     private final Predicate<Player> members;
+    private Wither boss;
 
     ClanBase(Predicate<Player> members) {
         this.members = members;
@@ -74,6 +79,20 @@ final class ClanBase implements Listener {
         player.teleport(new Location(world, 0.5, FLOOR + 1, 0.5));
     }
 
+    /**
+     * Brings the boss of the event, half defeated, or takes it away.
+     */
+    void toggleEvent(World world) {
+        if (boss != null) {
+            boss.remove();
+            boss = null;
+            return;
+        }
+        boss = world.spawn(new Location(world, 0.5, FLOOR + 10, 0.5), Wither.class);
+        boss.setCustomName(ChatColor.RED + "Event");
+        boss.setHealth(150);
+    }
+
     private boolean isRecruiter(Entity entity) {
         return entity instanceof ArmorStand;
     }
@@ -81,6 +100,9 @@ final class ClanBase implements Listener {
     @EventHandler
     public void onMove(PlayerMoveEvent event) {
         boolean inBase = event.getTo().getY() >= FLOOR;
+        if (inBase && event.getFrom().getY() < HEAD && event.getTo().getY() >= HEAD) {
+            event.getPlayer().sendMessage("You see over the wall.");
+        }
         boolean entering = inBase && event.getFrom().getX() < VAULT && event.getTo().getX() >= VAULT;
         if (!entering) return;
         Player player = event.getPlayer();
@@ -90,6 +112,16 @@ final class ClanBase implements Listener {
             event.setCancelled(true);
             player.sendMessage(ChatColor.RED + "Only members enter the vault.");
         }
+    }
+
+    @EventHandler
+    public void onSneak(PlayerToggleSneakEvent event) {
+        event.getPlayer().sendMessage(event.isSneaking() ? "You are hidden." : "You are visible.");
+    }
+
+    @EventHandler
+    public void onSprint(PlayerToggleSprintEvent event) {
+        event.getPlayer().sendMessage(event.isSprinting() ? "You are running." : "You are walking.");
     }
 
     @EventHandler

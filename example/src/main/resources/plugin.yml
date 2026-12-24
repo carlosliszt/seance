@@ -3,4 +3,4 @@ version: 1.0.0
 main: io.github.carlosliszt.seance.example.ClansPlugin
 commands:
   clan:
-    usage: /clan create <tag>, /clan invite <player>, /clan menu or /clan base
+    usage: /clan create <tag>, /clan invite <player>, /clan menu, /clan base or /clan event

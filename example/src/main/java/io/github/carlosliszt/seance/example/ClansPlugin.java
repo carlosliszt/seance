@@ -75,6 +75,7 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
         else if (args.length == 2 && args[0].equals("invite")) invite(player, Bukkit.getPlayerExact(args[1]));
         else if (args.length == 1 && args[0].equals("menu")) openMenu(player);
         else if (args.length == 1 && args[0].equals("base")) visitBase(player);
+        else if (args.length == 1 && args[0].equals("event")) base.toggleEvent(player.getWorld());
         else return false;
         return true;
     }
@@ -110,6 +111,9 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
         inventory.setItem(1, item(Material.SIGN, "Notice", "To write"));
         inventory.setItem(2, item(Material.BOOK_AND_QUILL, "Rules", "To write"));
         player.setLevel(30);
+        player.setExp(0.5f);
+        player.setHealth(20);
+        player.setFoodLevel(15);
         // The entities only appear to the player in the next tick
         String message = ChatColor.GREEN + "This is the base of the clans.";
         getServer().getScheduler().runTaskLater(this, () -> player.sendMessage(message), 2);
@@ -141,6 +145,7 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
         }
         clan.members.add(player.getUniqueId());
         clans.put(player.getUniqueId(), clan);
+        player.setPlayerListName(ChatColor.GOLD + "[" + clan.tag + "] " + ChatColor.WHITE + player.getName());
 
         Scoreboard scoreboard = Bukkit.getScoreboardManager().getNewScoreboard();
         Objective sidebar = scoreboard.registerNewObjective("clan", "dummy");
