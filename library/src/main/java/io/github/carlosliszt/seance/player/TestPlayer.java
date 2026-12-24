@@ -240,6 +240,8 @@ public final class TestPlayer implements AutoCloseable {
             slot = screen.heldSlot;
         }
         act(() -> client.writing().writeBook(slot, book, pages, title, name));
+        // New servers do it later, and would still see the old book in the next action
+        screen.poll(timeout, () -> screen.kicked != null || screen.inventory.getItem(Screen.HOTBAR + slot) != book ? true : null);
     }
 
     /**
