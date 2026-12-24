@@ -4,8 +4,6 @@
  */
 package io.github.carlosliszt.seance.client;
 
-import io.github.carlosliszt.seance.protocol.ServerVersion;
-import io.github.carlosliszt.seance.protocol.io.PacketReader;
 import io.github.carlosliszt.seance.protocol.io.PacketWriter;
 
 /**
@@ -19,23 +17,14 @@ public record Position(double x, double y, double z, float yaw, float pitch) {
     static final Position ORIGIN = new Position(0, 0, 0, 0, 0);
 
     /**
-     * Reads a teleport, whose values can be relative to this position.
+     * A step in a straight line, looking to where the target looks.
      */
-    Position teleport(PacketReader in, ServerVersion version) {
-        double newX = in.float64();
-        double newY = in.float64();
-        double newZ = in.float64();
-        boolean withSpeed = version.isAtLeast(ServerVersion.V1_21_2);
-        if (withSpeed) in.bytes(3 * Double.BYTES);
-        float newYaw = in.float32();
-        float newPitch = in.float32();
-        int relative = withSpeed ? in.int32() : in.int8();
-        return new Position(
-                (relative & 1) == 0 ? newX : x + newX,
-                (relative & 2) == 0 ? newY : y + newY,
-                (relative & 4) == 0 ? newZ : z + newZ,
-                (relative & 8) == 0 ? newYaw : yaw + newYaw,
-                (relative & 16) == 0 ? newPitch : pitch + newPitch);
+    Position towards(Position target, double step) {
+        double distance = Math.sqrt(Math.pow(target.x - x, 2) + Math.pow(target.y - y, 2) + Math.pow(target.z - z, 2));
+        if (distance <= step) return target;
+        double part = step / distance;
+        return new Position(x + (target.x - x) * part, y + (target.y - y) * part, z + (target.z - z) * part,
+                target.yaw, target.pitch);
     }
 
     PacketWriter write(PacketWriter out) {

@@ -43,7 +43,18 @@ public final class TestServer implements AutoCloseable {
         this.version = version;
         this.timeout = timeout;
         this.forwarding = forwarding;
-        ticker.scheduleAtFixedRate(() -> getPlayers().forEach(TestPlayer::tick), 50, 50, TimeUnit.MILLISECONDS);
+        ticker.scheduleAtFixedRate(this::tick, 50, 50, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Also counts for who is still joining, since the first position is answered in a tick.
+     */
+    private void tick() {
+        List<TestPlayer> ticked;
+        synchronized (players) {
+            ticked = List.copyOf(seen);
+        }
+        ticked.forEach(TestPlayer::tick);
     }
 
     public static ServerBuilder builder() {

@@ -4,7 +4,6 @@
  */
 package io.github.carlosliszt.seance.client;
 
-import io.github.carlosliszt.seance.inventory.Item;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.Connection;
 import io.github.carlosliszt.seance.protocol.io.PacketWriter;
@@ -14,6 +13,7 @@ import io.github.carlosliszt.seance.protocol.packet.Serverbound;
 import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -34,8 +34,10 @@ public final class GameClient {
     private final ClientListener listener;
     private final ConfigurationHandler configuration;
     private final PlayHandler play;
-    private int transaction;
-    private int sequence;
+    private final Movement movement;
+    private final Hands hands;
+    private final Windows windows;
+    private final Writing writing;
     private int suggestions;
 
     public GameClient(String name, int port, int timeoutMillis, ServerVersion version, ClientListener listener) throws IOException {
@@ -46,7 +48,11 @@ public final class GameClient {
         session = new Session(new Connection(port, timeoutMillis), version);
         ChatTypes chatTypes = new ChatTypes(version);
         configuration = new ConfigurationHandler(session, chatTypes);
-        play = new PlayHandler(session, chatTypes, configuration, listener);
+        movement = new Movement(session, listener);
+        play = new PlayHandler(session, chatTypes, configuration, movement, listener);
+        hands = new Hands(session, movement);
+        windows = new Windows(session, play);
+        writing = new Writing(session);
     }
 
     /**
@@ -106,7 +112,8 @@ public final class GameClient {
      * Sent every tick, like the game does. Without it, old servers don't update the player.
      */
     public void tick() {
-        session.sendInGame(Serverbound.MOVE_PLAYER_STATUS_ONLY, new PacketWriter().bool(true));
+        if (!movement.isInWorld()) return;
+        movement.tick();
         if (version.isAtLeast(ServerVersion.V1_21_2)) session.sendInGame(Serverbound.CLIENT_TICK_END, new PacketWriter());
     }
 
@@ -156,36 +163,52 @@ public final class GameClient {
     }
 
     /**
-     * Holds a slot of the hotbar and right-clicks with its item.
+     * Sends data to the plugins. Its format is up to them.
      */
-    public void useItem(int slot, Item item) {
-        session.sendInGame(Serverbound.SET_CARRIED_ITEM, new PacketWriter().int16(slot));
-        if (!version.isAtLeast(ServerVersion.V1_9)) {
-            session.sendInGame(Serverbound.USE_ITEM_ON, new PacketWriter().int64(-1).int8(-1).bytes(item.encoded())
-                    .int8(0).int8(0).int8(0));
-            return;
-        }
-        PacketWriter use = new PacketWriter().varInt(0);
-        if (version.isAtLeast(ServerVersion.V1_19)) use.varInt(++sequence);
-        if (version.isAtLeast(ServerVersion.V1_21)) use.float32(0).float32(0);
-        session.sendInGame(Serverbound.USE_ITEM, use);
+    public void sendPluginMessage(String channel, byte[] data) {
+        session.sendInGame(Serverbound.CUSTOM_PAYLOAD, new PacketWriter().string(channel).bytes(data));
     }
 
     /**
-     * Clicks a slot of a window. Since 1.17 the player also says what should change, and saying nothing makes the
-     * server send the items again.
+     * Asks for the messages that plugins send in a channel. Without it, the server doesn't send them.
      */
-    public void click(int window, int slot, int button, Item item) {
-        PacketWriter click = new PacketWriter().varInt(window);
-        if (version.isAtLeast(ServerVersion.V1_17_1)) click.varInt(play.windowState());
-        click.int16(slot).int8(button);
-        if (version.isAtLeast(ServerVersion.V1_17)) click.varInt(0).varInt(0).int8(0);
-        else click.int16(++transaction).varInt(0).bytes(item.encoded());
-        session.sendInGame(Serverbound.CONTAINER_CLICK, click);
+    public void listenTo(String channel) {
+        String register = version.isAtLeast(ServerVersion.V1_13) ? "minecraft:register" : "REGISTER";
+        sendPluginMessage(register, channel.getBytes(StandardCharsets.UTF_8));
     }
 
-    public void closeWindow(int window) {
-        session.sendInGame(Serverbound.CONTAINER_CLOSE, new PacketWriter().varInt(window));
+    /**
+     * Whether the server moved the player and still waits for the answer, which is sent in the next tick.
+     */
+    public boolean isBeingMoved() {
+        return movement.isOrdered();
+    }
+
+    /**
+     * Walks in a straight line, without checking if there is something in the way.
+     */
+    public void walkTo(double x, double y, double z) {
+        movement.walkTo(x, y, z);
+    }
+
+    public void look(float yaw, float pitch) {
+        movement.look(yaw, pitch);
+    }
+
+    public void lookAt(double x, double y, double z) {
+        movement.lookAt(x, y, z);
+    }
+
+    public Hands hands() {
+        return hands;
+    }
+
+    public Windows windows() {
+        return windows;
+    }
+
+    public Writing writing() {
+        return writing;
     }
 
     public void respawn() {

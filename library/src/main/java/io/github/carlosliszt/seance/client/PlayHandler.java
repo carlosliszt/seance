@@ -6,6 +6,7 @@ package io.github.carlosliszt.seance.client;
 
 import io.github.carlosliszt.seance.inventory.Item;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
+import io.github.carlosliszt.seance.protocol.io.BlockPosition;
 import io.github.carlosliszt.seance.protocol.io.PacketReader;
 import io.github.carlosliszt.seance.protocol.io.PacketWriter;
 import io.github.carlosliszt.seance.protocol.item.ItemReader;
@@ -37,20 +38,27 @@ final class PlayHandler {
     private final ConfigurationHandler configuration;
     private final ItemReader items;
     private final Sidebar sidebar;
-    private Position position = Position.ORIGIN;
+    private final Movement movement;
+    private final EntityTracker entities;
+    private final BlockReader blocks;
     private boolean loaded;
+    private boolean refused;
     private volatile int windowState;
     private volatile String suggestionsFor = "";
 
-    PlayHandler(Session session, ChatTypes chatTypes, ConfigurationHandler configuration, ClientListener listener) {
+    PlayHandler(Session session, ChatTypes chatTypes, ConfigurationHandler configuration, Movement movement,
+                ClientListener listener) {
         this.session = session;
         this.chatTypes = chatTypes;
         this.configuration = configuration;
+        this.movement = movement;
         this.listener = listener;
         version = session.version();
         chat = new ChatReader(version, chatTypes, listener);
         items = new ItemReader(version);
         sidebar = new Sidebar(version);
+        entities = new EntityTracker(version, listener);
+        blocks = new BlockReader(version, listener);
     }
 
     /**
@@ -67,7 +75,10 @@ final class PlayHandler {
     void handle(Clientbound type, PacketReader data) {
         switch (type) {
             case LOGIN -> login(data);
-            case RESPAWN -> loaded = false;
+            case RESPAWN -> {
+                loaded = false;
+                entities.clear();
+            }
             case CHAT -> chat.chat(data);
             case SYSTEM_CHAT -> chat.system(data);
             case PLAYER_CHAT -> chat.player(data);
@@ -82,7 +93,15 @@ final class PlayHandler {
             case CONTAINER_SET_CONTENT -> setContent(data);
             case CONTAINER_SET_SLOT -> setSlot(data);
             case SET_PLAYER_INVENTORY -> setInventorySlot(data);
+            case SET_CURSOR_ITEM -> listener.onCursor(items.read(data));
+            case SET_CARRIED_ITEM, SET_HELD_SLOT -> listener.onHeldSlot(data.int8());
             case CONTAINER_ACK -> confirm(data);
+            case ADD_ENTITY, ADD_MOB, ADD_PLAYER, MOVE_ENTITY_POS, MOVE_ENTITY_POS_ROT, TELEPORT_ENTITY, ENTITY_POSITION_SYNC,
+                    SET_ENTITY_DATA, REMOVE_ENTITY, REMOVE_ENTITIES, PLAYER_INFO, PLAYER_INFO_UPDATE -> entities.handle(type, data);
+            case BLOCK_UPDATE, CHUNK_BLOCKS_UPDATE, SECTION_BLOCKS_UPDATE -> blocks.handle(type, data);
+            case OPEN_SIGN_EDITOR -> openSign(data);
+            case OPEN_BOOK -> listener.onBook();
+            case CUSTOM_PAYLOAD -> receive(data.string(), data.rest());
             case COMMAND_SUGGESTIONS -> suggest(data);
             case SET_OBJECTIVE, SET_SCORE, RESET_SCORE, SET_DISPLAY_OBJECTIVE, SET_PLAYER_TEAM -> updateSidebar(type, data);
             case SET_COMPRESSION -> session.connection().setCompression(data.varInt());
@@ -98,6 +117,7 @@ final class PlayHandler {
 
     private void login(PacketReader data) {
         loaded = false;
+        entities.clear();
         if (version.isAtLeast(ServerVersion.V1_20_2)) return;
         if (version.isAtLeast(ServerVersion.V1_19)) chatTypes.readLogin(data);
         configuration.sendInformation();
@@ -112,21 +132,13 @@ final class PlayHandler {
 
     private void move(PacketReader data) {
         boolean numberedFirst = version.isAtLeast(ServerVersion.V1_21_2);
-        int teleport = numberedFirst ? data.varInt() : 0;
-        position = position.teleport(data, version);
-        if (!numberedFirst && version.isAtLeast(ServerVersion.V1_9)) teleport = data.varInt();
-
-        boolean withPosition = version.isAtLeast(ServerVersion.V26_3);
-        if (version.isAtLeast(ServerVersion.V1_9)) {
-            PacketWriter accepted = new PacketWriter().varInt(teleport);
-            session.send(Serverbound.ACCEPT_TELEPORTATION, withPosition ? position.write(accepted) : accepted);
-        }
-        if (!withPosition) session.send(Serverbound.MOVE_PLAYER_POS_ROT, position.write(new PacketWriter()).bool(false));
-
+        int first = numberedFirst ? data.varInt() : 0;
+        Teleport change = Teleport.read(data, version);
+        int teleport = !numberedFirst && version.isAtLeast(ServerVersion.V1_9) ? data.varInt() : first;
         // Until it is told that the world was loaded, the server ignores clicks and doesn't hurt the player
         if (!loaded && session.has(Serverbound.PLAYER_LOADED)) session.send(Serverbound.PLAYER_LOADED, new PacketWriter());
         loaded = true;
-        listener.onMove(position);
+        movement.teleport(teleport, change);
     }
 
     private void openMenu(PacketReader data) {
@@ -146,6 +158,7 @@ final class PlayHandler {
         for (int i = 0; i < count; i++) content.add(items.read(data));
         windowState = state;
         listener.onItems(window, content);
+        if (numbered) listener.onCursor(items.read(data));
     }
 
     private void setSlot(PacketReader data) {
@@ -153,8 +166,15 @@ final class PlayHandler {
         if (version.isAtLeast(ServerVersion.V1_17_1)) windowState = data.varInt();
         int slot = data.int16();
         Item item = items.read(data);
-        if (window == -2) listener.onItem(0, inventorySlot(slot), item);
+        if (window == -1) setCursor(item);
+        else if (window == -2) listener.onItem(0, inventorySlot(slot), item);
         else if (window >= 0) listener.onItem(window, slot, item);
+    }
+
+    private void setCursor(Item item) {
+        listener.onCursor(item);
+        if (refused) listener.onClickAnswered();
+        refused = false;
     }
 
     private void setInventorySlot(PacketReader data) {
@@ -173,14 +193,31 @@ final class PlayHandler {
     }
 
     /**
-     * Before 1.17, a refused click stops the next ones until the player confirms it.
+     * Before 1.17, a refused click stops the next ones until the player confirms it. All the items come after it,
+     * and the one of the cursor is the last.
      */
     private void confirm(PacketReader data) {
         int window = data.int8();
         int action = data.int16();
-        if (!data.bool()) {
+        refused = !data.bool();
+        if (refused) {
             session.send(Serverbound.CONTAINER_ACK, new PacketWriter().int8(window).int16(action).bool(true));
+        } else {
+            listener.onClickAnswered();
         }
+    }
+
+    private void openSign(PacketReader data) {
+        BlockPosition sign = BlockPosition.read(data, version);
+        listener.onSignEditor(sign, !version.isAtLeast(ServerVersion.V1_20) || data.bool());
+    }
+
+    /**
+     * Until 1.13 the game used the same messages of the plugins to open books.
+     */
+    private void receive(String channel, byte[] data) {
+        if (channel.equals("MC|BOpen") || channel.equals("minecraft:book_open")) listener.onBook();
+        else listener.onPluginMessage(channel, data);
     }
 
     private void suggest(PacketReader data) {
