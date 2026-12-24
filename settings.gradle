@@ -1,0 +1,4 @@
+rootProject.name = 'seance'
+
+include 'library'
+include 'example'

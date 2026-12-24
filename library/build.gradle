@@ -1,0 +1,23 @@
+apply plugin: 'maven-publish'
+
+java {
+    withSourcesJar()
+}
+
+base {
+    archivesName = 'seance'
+}
+
+dependencies {
+    api 'org.junit.jupiter:junit-jupiter-api:5.10.2'
+    implementation 'com.google.code.gson:gson:2.10.1'
+}
+
+publishing {
+    publications {
+        maven(MavenPublication) {
+            artifactId = 'seance'
+            from components.java
+        }
+    }
+}
