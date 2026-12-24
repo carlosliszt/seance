@@ -28,6 +28,7 @@ public record ServerVersion(String name, int protocol) {
     public static final int V1_17 = 755;
     public static final int V1_17_1 = 756;
     public static final int V1_18 = 757;
+    public static final int V1_18_2 = 758;
     public static final int V1_19 = 759;
     public static final int V1_19_1 = 760;
     public static final int V1_19_3 = 761;

@@ -40,6 +40,8 @@ public enum Serverbound {
     MOVE_PLAYER_STATUS_ONLY,
     OPTIONS_APPLIED,
     PLAYER_ACTION,
+    PLAYER_COMMAND,
+    PLAYER_INPUT,
     PLAYER_LOADED,
     PONG,
     PUNCH,
