@@ -6,6 +6,7 @@ package io.github.carlosliszt.seance.protocol.scoreboard;
 
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.PacketReader;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
 import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.util.ArrayList;
@@ -25,9 +26,6 @@ public final class Sidebar {
 
     private static final int POSITION = 1;
 
-    private record Affix(String prefix, String suffix) {
-    }
-
     /**
      * @param display the text shown instead of the entry, or {@code null}
      */
@@ -37,12 +35,12 @@ public final class Sidebar {
     private final ServerVersion version;
     private final Map<String, String> titles = new HashMap<>();
     private final Map<String, Map<String, Score>> scores = new HashMap<>();
-    private final Map<String, Affix> affixes = new HashMap<>();
-    private final Map<String, String> teams = new HashMap<>();
+    private final Teams teams;
     private String shown = "";
 
-    public Sidebar(ServerVersion version) {
+    public Sidebar(ServerVersion version, Teams teams) {
         this.version = version;
+        this.teams = teams;
     }
 
     public void objective(PacketReader in) {
@@ -92,78 +90,22 @@ public final class Sidebar {
         if (position == POSITION) shown = objective;
     }
 
-    public void team(PacketReader in) {
-        String name = in.string();
-        int mode = in.int8();
-        if (mode == 1) {
-            affixes.remove(name);
-            teams.values().removeIf(name::equals);
-            return;
-        }
-        if (mode == 0 || mode == 2) affixes.put(name, affix(in));
-        if (mode == 2) return;
-        for (int left = in.varInt(); left > 0; left--) {
-            if (mode == 4) teams.remove(in.string(), name);
-            else teams.put(in.string(), name);
-        }
-    }
-
-    private Affix affix(PacketReader in) {
-        text(in);
-        Affix affix;
-        if (version.isAtLeast(ServerVersion.V26_2)) {
-            affix = new Affix(text(in), text(in));
-            in.varInt();
-            in.varInt();
-            if (in.bool()) in.varInt();
-            in.int8();
-        } else if (version.isAtLeast(ServerVersion.V1_13)) {
-            in.int8();
-            skipRules(in);
-            in.varInt();
-            affix = new Affix(text(in), text(in));
-        } else {
-            affix = new Affix(text(in), text(in));
-            in.int8();
-            skipRules(in);
-            in.int8();
-        }
-        return affix;
-    }
-
-    /**
-     * Who sees the names and who is pushed, which are numbers since 1.21.5. The second one came in 1.9.
-     */
-    private void skipRules(PacketReader in) {
-        if (version.isAtLeast(ServerVersion.V1_21_5)) {
-            in.varInt();
-            in.varInt();
-            return;
-        }
-        in.string();
-        if (version.isAtLeast(ServerVersion.V1_9)) in.string();
-    }
-
-    /**
-     * Texts of the scoreboard had only color codes before 1.13. They are kept because they can continue in the next part.
-     */
     private String text(PacketReader in) {
-        return version.isAtLeast(ServerVersion.V1_13) ? Text.of(Text.read(in, version)) : in.string();
+        return version.isAtLeast(ServerVersion.V1_13) ? ColoredText.of(Text.read(in, version)) : ColoredText.of(in.string());
     }
 
     /**
-     * Title and lines, from top to bottom.
+     * Title and lines, from top to bottom, with color codes.
      */
     public List<String> lines() {
         List<String> lines = new ArrayList<>();
         if (!titles.containsKey(shown)) return lines;
-        lines.add(Text.plain(titles.get(shown)));
+        lines.add(titles.get(shown));
         scores.getOrDefault(shown, Map.of()).entrySet().stream()
                 .sorted(Map.Entry.comparingByValue(Comparator.comparingInt(Score::value).reversed()))
                 .forEach(score -> {
-                    Affix affix = affixes.getOrDefault(teams.getOrDefault(score.getKey(), ""), new Affix("", ""));
                     String display = score.getValue().display();
-                    lines.add(Text.plain(display != null ? display : affix.prefix() + score.getKey() + affix.suffix()));
+                    lines.add(display != null ? display : teams.decorate(score.getKey()));
                 });
         return lines;
     }

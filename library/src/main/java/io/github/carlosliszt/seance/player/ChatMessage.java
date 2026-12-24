@@ -5,6 +5,7 @@
 package io.github.carlosliszt.seance.player;
 
 import com.google.gson.JsonElement;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
 import io.github.carlosliszt.seance.protocol.text.Text;
 
 /**
@@ -17,12 +18,14 @@ public final class ChatMessage {
 
     private final TestPlayer player;
     private final JsonElement component;
+    private final String coloredText;
     private final String text;
 
     ChatMessage(TestPlayer player, JsonElement component) {
         this.player = player;
         this.component = component;
-        this.text = Text.of(component);
+        coloredText = ColoredText.of(component);
+        text = Text.plain(coloredText);
     }
 
     /**
@@ -30,6 +33,15 @@ public final class ChatMessage {
      */
     public String getText() {
         return text;
+    }
+
+    /**
+     * The message with color codes. Colors that are not in the old list come as {@code §x§r§r§g§g§b§b}.
+     *
+     * @since 1.2.0
+     */
+    public String getColoredText() {
+        return coloredText;
     }
 
     /**

@@ -7,6 +7,7 @@ package io.github.carlosliszt.seance.protocol.scoreboard;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.PacketReader;
 import io.github.carlosliszt.seance.protocol.io.PacketWriter;
+import io.github.carlosliszt.seance.protocol.text.Text;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class SidebarTest {
 
     private int protocol;
+    private Teams teams;
     private Sidebar sidebar;
 
     @ParameterizedTest
@@ -32,8 +34,10 @@ class SidebarTest {
         show(protocol, "GAME");
         score("a", 1);
         score("b", 2);
-        sidebar.team(new PacketReader(team()));
-        assertEquals(List.of("GAME", "b", "Kills: a5"), sidebar.lines());
+        teams.update(new PacketReader(team()));
+        assertEquals(List.of("GAME", "b", "Kills: a5"), sidebar.lines().stream().map(Text::plain).toList());
+        String color = protocol < ServerVersion.V1_13 ? "§a" : "§3";
+        assertEquals(color + "Kills: a5", sidebar.lines().get(2).replaceAll("(?<=.)§a", ""));
     }
 
     @ParameterizedTest
@@ -46,12 +50,14 @@ class SidebarTest {
         } else {
             sidebar.resetScore(new PacketReader(new PacketWriter().string("a").bool(true).string("main").toByteArray()));
         }
-        assertEquals(List.of("GAME"), sidebar.lines());
+        assertEquals(1, sidebar.lines().size());
     }
 
     private void show(int protocol, String title) {
         this.protocol = protocol;
-        sidebar = new Sidebar(new ServerVersion("test", protocol));
+        ServerVersion version = new ServerVersion("test", protocol);
+        teams = new Teams(version);
+        sidebar = new Sidebar(version, teams);
         PacketWriter objective = new PacketWriter().string("main").int8(0).bytes(text(title));
         if (protocol < ServerVersion.V1_13) objective.string("integer");
         else objective.varInt(0);

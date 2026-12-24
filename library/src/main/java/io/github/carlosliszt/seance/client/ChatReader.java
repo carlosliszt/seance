@@ -9,6 +9,7 @@ import com.google.gson.JsonPrimitive;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.Nbt;
 import io.github.carlosliszt.seance.protocol.io.PacketReader;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
 import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.util.ArrayList;
@@ -55,7 +56,7 @@ final class ChatReader {
     }
 
     private void show(JsonElement message, boolean actionBar) {
-        if (actionBar) listener.onActionBar(Text.of(message));
+        if (actionBar) listener.onActionBar(ColoredText.of(message));
         else listener.onMessage(message);
     }
 

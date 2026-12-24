@@ -5,12 +5,13 @@
 package io.github.carlosliszt.seance.inventory;
 
 import com.google.gson.JsonElement;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
 import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.util.List;
 
 /**
- * An item seen by a player. Names and lore come without colors.
+ * An item seen by a player.
  *
  * @author Carlos Miguel
  * @since 1.0.0
@@ -26,6 +27,8 @@ public final class Item {
     private final byte[] encoded;
 
     /**
+     * @param name    with color codes
+     * @param lore    with color codes
      * @param encoded the item as it came from the server, sent back when it is clicked
      */
     public Item(int id, int count, int data, String name, List<String> lore, byte[] encoded) {
@@ -33,9 +36,9 @@ public final class Item {
     }
 
     /**
-     *  pages   what is written, if it is a book
-     *  encoded the item as it came from the server
-     *  1.1.0
+     * @param pages   what is written, if it is a book
+     * @param encoded the item as it came from the server
+     * @since 1.1.0
      */
     public Item(int id, int count, int data, String name, List<String> lore, List<JsonElement> pages, byte[] encoded) {
         this.id = id;
@@ -75,13 +78,34 @@ public final class Item {
     }
 
     /**
-     * The name given by a plugin, or an empty text.
+     * The name given by a plugin without colors, or an empty text.
      */
     public String getName() {
+        return Text.plain(name);
+    }
+
+    /**
+     * The name with color codes.
+     *
+     * @since 1.2.0
+     */
+    public String getColoredName() {
         return name;
     }
 
+    /**
+     * The lines below the name, without colors.
+     */
     public List<String> getLore() {
+        return lore.stream().map(Text::plain).toList();
+    }
+
+    /**
+     * The lines below the name, with color codes.
+     *
+     * @since 1.2.0
+     */
+    public List<String> getColoredLore() {
         return lore;
     }
 
@@ -101,6 +125,24 @@ public final class Item {
         return pages;
     }
 
+    /**
+     * Whether the name or a line of the lore has a text, with its colors if it has codes.
+     *
+     * @since 1.2.0
+     */
+    public boolean hasText(String text) {
+        return hasName(text) || lore.stream().anyMatch(line -> ColoredText.contains(line, text));
+    }
+
+    /**
+     * Whether the name has a text, with its colors if it has codes.
+     *
+     * @since 1.2.0
+     */
+    public boolean hasName(String text) {
+        return ColoredText.contains(name, text);
+    }
+
     public boolean isEmpty() {
         return id == 0;
     }
@@ -114,6 +156,6 @@ public final class Item {
 
     @Override
     public String toString() {
-        return isEmpty() ? "empty" : count + "x " + (name.isEmpty() ? "#" + id : name) + (lore.isEmpty() ? "" : " " + lore);
+        return isEmpty() ? "empty" : count + "x " + (name.isEmpty() ? "#" + id : getName()) + (lore.isEmpty() ? "" : " " + getLore());
     }
 }

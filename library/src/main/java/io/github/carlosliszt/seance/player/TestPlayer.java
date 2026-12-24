@@ -12,8 +12,14 @@ import io.github.carlosliszt.seance.inventory.Item;
 import io.github.carlosliszt.seance.inventory.Menu;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.BlockPosition;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
+import io.github.carlosliszt.seance.protocol.text.Text;
 import io.github.carlosliszt.seance.world.BlockFace;
+import io.github.carlosliszt.seance.world.BossBar;
+import io.github.carlosliszt.seance.world.Effect;
 import io.github.carlosliszt.seance.world.Entity;
+import io.github.carlosliszt.seance.world.GameMode;
+import io.github.carlosliszt.seance.world.Sound;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -23,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 /**
@@ -30,6 +37,9 @@ import java.util.stream.IntStream;
  *
  * <p>The {@code expect} methods wait for something to arrive. Messages, titles and menus are returned only once, so the
  * same command can be repeated and checked again.
+ *
+ * <p>Colors are ignored, unless the wanted text has codes: {@code "Hi"} is found in any color, and {@code "§aHi"} only in
+ * green. The methods that start with {@code get} return the texts without colors.
  *
  * @author Carlos Miguel
  * @since 1.0.0
@@ -134,12 +144,12 @@ public final class TestPlayer implements AutoCloseable {
     }
 
     /**
-     * Waits for a chat message that has a text. Colors are ignored.
+     * Waits for a chat message that has a text.
      */
     public ChatMessage expectMessage(String text) {
         return screen.await("the message \"" + text + "\"", () -> {
             for (ChatMessage message : screen.messages) {
-                if (!message.getText().contains(text)) continue;
+                if (!ColoredText.contains(message.getColoredText(), text)) continue;
                 screen.messages.remove(message);
                 return message;
             }
@@ -152,7 +162,7 @@ public final class TestPlayer implements AutoCloseable {
      */
     public void expectNoMessage(String text) {
         ChatMessage found = screen.poll(A_MOMENT, () -> screen.messages.stream()
-                .filter(message -> message.getText().contains(text)).findFirst().orElse(null));
+                .filter(message -> ColoredText.contains(message.getColoredText(), text)).findFirst().orElse(null));
         if (found != null) throw new SeanceError(name + " received \"" + found + "\"");
     }
 
@@ -171,9 +181,9 @@ public final class TestPlayer implements AutoCloseable {
     public String expectTitle(String text) {
         return screen.await("the title \"" + text + "\"", () -> {
             for (String title : screen.titles) {
-                if (!title.contains(text)) continue;
+                if (!ColoredText.contains(title, text)) continue;
                 screen.titles.remove(title);
-                return title;
+                return Text.plain(title);
             }
             return null;
         });
@@ -187,9 +197,9 @@ public final class TestPlayer implements AutoCloseable {
     public String expectActionBar(String text) {
         return screen.await("the action bar \"" + text + "\"", () -> {
             for (String actionBar : screen.actionBars) {
-                if (!actionBar.contains(text)) continue;
+                if (!ColoredText.contains(actionBar, text)) continue;
                 screen.actionBars.remove(actionBar);
-                return actionBar;
+                return Text.plain(actionBar);
             }
             return null;
         });
@@ -301,7 +311,7 @@ public final class TestPlayer implements AutoCloseable {
     public Menu expectMenu(String title) {
         return screen.await("the menu \"" + title + "\"", () -> {
             OpenMenu opened = screen.unseenMenu;
-            if (opened == null || !opened.filled || !opened.getTitle().contains(title)) return null;
+            if (opened == null || !opened.filled || !opened.hasTitle(title)) return null;
             screen.unseenMenu = null;
             return opened;
         });
@@ -311,8 +321,7 @@ public final class TestPlayer implements AutoCloseable {
      * Waits for a line of the sidebar that has a text.
      */
     public String expectSidebar(String text) {
-        return screen.await("the sidebar line \"" + text + "\"", () -> screen.sidebar.stream()
-                .filter(line -> line.contains(text)).findFirst().orElse(null));
+        return expectLine("the sidebar line", text, () -> screen.sidebar);
     }
 
     /**
@@ -320,8 +329,120 @@ public final class TestPlayer implements AutoCloseable {
      */
     public List<String> getSidebar() {
         synchronized (lock) {
-            return screen.sidebar;
+            return screen.sidebar.stream().map(Text::plain).toList();
         }
+    }
+
+    private String expectLine(String what, String text, Supplier<List<String>> lines) {
+        return screen.await(what + " \"" + text + "\"", () -> lines.get().stream()
+                .filter(line -> ColoredText.contains(line, text)).findFirst().map(Text::plain).orElse(null));
+    }
+
+    /**
+     * Waits for a boss bar whose title has a text.
+     *
+     * @since 1.2.0
+     */
+    public BossBar expectBossBar(String text) {
+        return screen.await("the boss bar \"" + text + "\"", () -> screen.bossBars.values().stream()
+                .filter(bar -> ColoredText.contains(bar.title(), text)).findFirst()
+                .map(bar -> new SeenBossBar(screen, bar)).orElse(null));
+    }
+
+    /**
+     * The boss bars on the screen.
+     *
+     * @since 1.2.0
+     */
+    public List<BossBar> getBossBars() {
+        synchronized (lock) {
+            return screen.bossBars.values().stream().<BossBar>map(bar -> new SeenBossBar(screen, bar)).toList();
+        }
+    }
+
+    /**
+     * Waits for a sound whose name has a text. The names changed in 1.9 and in 1.13, so a part that is in all of them,
+     * such as {@code levelup}, works in more versions.
+     *
+     * @since 1.2.0
+     */
+    public Sound expectSound(String name) {
+        Sound found = screen.poll(timeout, () -> {
+            Sound heard = findSound(name);
+            screen.sounds.remove(heard);
+            return heard;
+        });
+        if (found != null) return found;
+        synchronized (lock) {
+            throw screen.failure("the sound \"" + name + "\" and heard "
+                    + screen.sounds.stream().map(Sound::name).distinct().toList());
+        }
+    }
+
+    /**
+     * Checks that a sound isn't heard in the next half second.
+     *
+     * @since 1.2.0
+     */
+    public void expectNoSound(String name) {
+        Sound found = screen.poll(A_MOMENT, () -> findSound(name));
+        if (found != null) throw new SeanceError(this.name + " heard " + found.name());
+    }
+
+    private Sound findSound(String name) {
+        return screen.sounds.stream().filter(sound -> sound.name().contains(name)).findFirst().orElse(null);
+    }
+
+    /**
+     * Forgets the sounds heard until now.
+     *
+     * @since 1.2.0
+     */
+    public void clearSounds() {
+        synchronized (lock) {
+            screen.sounds.clear();
+        }
+    }
+
+    /**
+     * Waits for a name with a text in the list of players, which is shown when tab is pressed.
+     *
+     * @return the whole name, with what plugins and teams write around it
+     * @since 1.2.0
+     */
+    public String expectTab(String text) {
+        return expectLine("the name in the tab", text, () -> screen.playerList);
+    }
+
+    /**
+     * The names in the list of players, in the order of the game.
+     *
+     * @since 1.2.0
+     */
+    public List<String> getTab() {
+        synchronized (lock) {
+            return screen.playerList.stream().map(Text::plain).toList();
+        }
+    }
+
+    /**
+     * Waits for a text above the list of players.
+     *
+     * @return the whole text, which can have more than one line
+     * @since 1.2.0
+     */
+    public String expectTabHeader(String text) {
+        return expectLine("the header of the tab", text, () -> List.of(screen.playerListHeader));
+    }
+
+    /**
+     * Waits for a text below the list of players.
+     *
+     * @return the whole text, which can have more than one line
+     * @since 1.2.0
+     */
+    public String expectTabFooter(String text) {
+        return expectLine("the footer of the tab", text, () -> List.of(screen.playerListFooter));
     }
 
     /**
@@ -390,7 +511,7 @@ public final class TestPlayer implements AutoCloseable {
     private int findItem(String text, int from, int to) {
         return screen.await("the item \"" + text + "\"", () -> {
             for (int slot = from; slot < to; slot++) {
-                if (screen.inventory.getItem(slot).getName().contains(text)) return slot;
+                if (screen.inventory.getItem(slot).hasName(text)) return slot;
             }
             return null;
         });
@@ -418,6 +539,109 @@ public final class TestPlayer implements AutoCloseable {
     public float getHealth() {
         synchronized (lock) {
             return screen.health;
+        }
+    }
+
+    /**
+     * The food of the player, from 0 to 20.
+     *
+     * @since 1.2.0
+     */
+    public int getFood() {
+        synchronized (lock) {
+            return screen.food;
+        }
+    }
+
+    /**
+     * Waits to have this much food.
+     *
+     * @since 1.2.0
+     */
+    public void expectFood(int food) {
+        screen.await("to have " + food + " of food", () -> screen.food == food ? true : null);
+    }
+
+    /**
+     * The number above the experience bar.
+     *
+     * @since 1.2.0
+     */
+    public int getLevel() {
+        synchronized (lock) {
+            return screen.level;
+        }
+    }
+
+    /**
+     * Waits to be in a level of experience.
+     *
+     * @since 1.2.0
+     */
+    public void expectLevel(int level) {
+        screen.await("to be in the level " + level, () -> screen.level == level ? true : null);
+    }
+
+    /**
+     * How full the experience bar is, from 0 to 1.
+     *
+     * @since 1.2.0
+     */
+    public float getExperience() {
+        synchronized (lock) {
+            return screen.experience;
+        }
+    }
+
+    /**
+     * The game mode, which the server tells a little after the player joins.
+     *
+     * @since 1.2.0
+     */
+    public GameMode getGameMode() {
+        return screen.await("to know its game mode", () -> screen.gameMode);
+    }
+
+    /**
+     * Waits to be in a game mode.
+     *
+     * @since 1.2.0
+     */
+    public void expectGameMode(GameMode gameMode) {
+        screen.await("to be in " + gameMode, () -> screen.gameMode == gameMode ? true : null);
+    }
+
+    /**
+     * Waits for an effect of a potion.
+     *
+     * @param name as in the commands of the new versions, such as {@code speed} and {@code night_vision}
+     * @since 1.2.0
+     */
+    public Effect expectEffect(String name) {
+        return screen.await("the effect " + name, () -> findEffect(name));
+    }
+
+    /**
+     * Waits for an effect to end or be removed.
+     *
+     * @since 1.2.0
+     */
+    public void expectEffectEnd(String name) {
+        screen.await("the effect " + name + " to end", () -> findEffect(name) == null ? true : null);
+    }
+
+    private Effect findEffect(String name) {
+        return screen.effects.stream().filter(effect -> effect.name().equals(name)).findFirst().orElse(null);
+    }
+
+    /**
+     * The effects that the player has now.
+     *
+     * @since 1.2.0
+     */
+    public List<Effect> getEffects() {
+        synchronized (lock) {
+            return screen.effects;
         }
     }
 
@@ -518,8 +742,8 @@ public final class TestPlayer implements AutoCloseable {
      */
     public Entity expectEntity(String text) {
         return screen.await("to see \"" + text + "\"", () -> screen.entities.values().stream()
-                .filter(entity -> entity.name().contains(text))
-                .min(Comparator.<EntityState, Boolean>comparing(entity -> !entity.name().equals(text))
+                .filter(entity -> ColoredText.contains(entity.name(), text))
+                .min(Comparator.<EntityState, Boolean>comparing(entity -> !Text.plain(entity.name()).equals(Text.plain(text)))
                         .thenComparing(entity -> distanceTo(entity.x(), entity.y(), entity.z())))
                 .map(this::seen).orElse(null));
     }

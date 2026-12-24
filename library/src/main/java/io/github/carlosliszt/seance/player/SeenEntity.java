@@ -5,6 +5,7 @@
 package io.github.carlosliszt.seance.player;
 
 import io.github.carlosliszt.seance.client.EntityState;
+import io.github.carlosliszt.seance.protocol.text.Text;
 import io.github.carlosliszt.seance.world.Entity;
 
 import java.util.Locale;
@@ -41,7 +42,7 @@ final class SeenEntity implements Entity {
 
     @Override
     public String getName() {
-        return state().name();
+        return Text.plain(state().name());
     }
 
     @Override
@@ -84,7 +85,8 @@ final class SeenEntity implements Entity {
     @Override
     public String toString() {
         EntityState state = state();
-        return (state.name().isEmpty() ? "#" + state.id() : state.name())
+        String name = Text.plain(state.name());
+        return (name.isEmpty() ? "#" + state.id() : name)
                 + String.format(Locale.ROOT, " at %.1f %.1f %.1f", state.x(), state.y(), state.z());
     }
 }

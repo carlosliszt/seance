@@ -7,12 +7,10 @@ package io.github.carlosliszt.seance.client;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.PacketReader;
 import io.github.carlosliszt.seance.protocol.packet.Clientbound;
-import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Follows the entities around a player: who they are, where they go and when they leave.
@@ -24,22 +22,30 @@ final class EntityTracker {
 
     private static final double OLD_UNITS = 32;
     private static final double UNITS = 4096;
+    /**
+     * Health of the dragon and of the wither, which are the boss bars of 1.8.
+     */
+    private static final Map<Integer, Integer> OLD_BOSSES = Map.of(63, 200, 64, 300);
 
     private final ServerVersion version;
     private final ClientListener listener;
     private final EntityNames customNames;
-    private final Map<UUID, String> players = new HashMap<>();
+    private final PlayerList players;
+    private final BossBars bossBars;
+    private final Map<Integer, Integer> bosses = new HashMap<>();
     private final Map<Integer, EntityState> entities = new HashMap<>();
 
-    EntityTracker(ServerVersion version, ClientListener listener) {
+    EntityTracker(ServerVersion version, PlayerList players, BossBars bossBars, ClientListener listener) {
         this.version = version;
+        this.players = players;
+        this.bossBars = bossBars;
         this.listener = listener;
         customNames = new EntityNames(version);
     }
 
     void handle(Clientbound type, PacketReader data) {
         switch (type) {
-            case ADD_ENTITY -> add(data, version.isAtLeast(ServerVersion.V1_14));
+            case ADD_ENTITY -> add(data, version.isAtLeast(ServerVersion.V1_14), false);
             case ADD_MOB -> addMob(data);
             case ADD_PLAYER -> addPlayer(data);
             case MOVE_ENTITY_POS, MOVE_ENTITY_POS_ROT -> move(data);
@@ -50,8 +56,6 @@ final class EntityTracker {
             case REMOVE_ENTITIES -> {
                 for (int left = data.varInt(); left > 0; left--) remove(data.varInt());
             }
-            case PLAYER_INFO -> readPlayers(data);
-            case PLAYER_INFO_UPDATE -> readPlayerUpdate(data);
             default -> throw new IllegalArgumentException(type + " is not about entities");
         }
     }
@@ -63,37 +67,30 @@ final class EntityTracker {
         for (int id : List.copyOf(entities.keySet())) remove(id);
     }
 
-    private int add(PacketReader data, boolean longType) {
+    private int add(PacketReader data, boolean longType, boolean mob) {
         int id = data.varInt();
-        String name = hasUniqueIds() ? playerName(data.uuid()) : "";
-        if (longType) data.varInt();
-        else data.int8();
+        String name = hasUniqueIds() ? players.nameOf(data.uuid()) : "";
+        int type = longType ? data.varInt() : data.int8();
+        if (!hasUniqueIds() && mob && OLD_BOSSES.containsKey(type)) bosses.put(id, OLD_BOSSES.get(type));
         place(id, name, data);
         return id;
     }
 
     private void addMob(PacketReader data) {
-        int id = add(data, version.isAtLeast(ServerVersion.V1_11));
+        int id = add(data, version.isAtLeast(ServerVersion.V1_11), true);
         data.bytes(3 + 3 * Short.BYTES);
         if (!version.isAtLeast(ServerVersion.V1_15)) rename(id, data);
     }
 
     private void addPlayer(PacketReader data) {
         int id = data.varInt();
-        place(id, playerName(data.uuid()), data);
+        place(id, players.nameOf(data.uuid()), data);
         data.bytes(hasUniqueIds() ? 2 : 4);
         if (!version.isAtLeast(ServerVersion.V1_15)) rename(id, data);
     }
 
     private boolean hasUniqueIds() {
         return version.isAtLeast(ServerVersion.V1_9);
-    }
-
-    /**
-     * NPCs leave the list of players right after appearing, so the names are never forgotten.
-     */
-    private String playerName(UUID id) {
-        return players.getOrDefault(id, "");
     }
 
     private void place(int id, String name, PacketReader data) {
@@ -159,8 +156,11 @@ final class EntityTracker {
 
     private void rename(int id, PacketReader data) {
         EntityState entity = entities.get(id);
-        String name = customNames.read(data);
+        EntityNames.Change change = customNames.read(data);
+        String name = change.name();
         if (entity != null && name != null && !name.isEmpty()) update(entity.named(name));
+        Integer strength = bosses.get(id);
+        if (strength != null) bossBars.showBoss(id, name, change.health() == null ? null : change.health() / strength);
     }
 
     private void update(EntityState entity) {
@@ -170,52 +170,6 @@ final class EntityTracker {
 
     private void remove(int id) {
         if (entities.remove(id) != null) listener.onEntityRemoved(id);
-    }
-
-    private void readPlayers(PacketReader data) {
-        if (data.varInt() != 0) return;
-        for (int left = data.varInt(); left > 0; left--) {
-            readProfile(data.uuid(), data);
-            data.varInt();
-            data.varInt();
-            if (data.bool()) Text.read(data, version);
-            if (version.isAtLeast(ServerVersion.V1_19) && data.bool()) {
-                data.int64();
-                data.bytes(data.varInt());
-                data.bytes(data.varInt());
-            }
-        }
-    }
-
-    private void readProfile(UUID id, PacketReader data) {
-        players.put(id, data.string());
-        for (int left = data.varInt(); left > 0; left--) {
-            data.string();
-            data.string();
-            if (data.bool()) data.string();
-        }
-    }
-
-    /**
-     * Since 1.19.3 the packet says which parts of each player it has.
-     */
-    private void readPlayerUpdate(PacketReader data) {
-        int parts = data.unsigned8();
-        for (int left = data.varInt(); left > 0; left--) {
-            UUID id = data.uuid();
-            if ((parts & 1) != 0) readProfile(id, data);
-            if ((parts & 2) != 0 && data.bool()) {
-                data.uuid();
-                data.int64();
-                data.bytes(data.varInt());
-                data.bytes(data.varInt());
-            }
-            if ((parts & 4) != 0) data.varInt();
-            if ((parts & 8) != 0) data.bool();
-            if ((parts & 16) != 0) data.varInt();
-            if ((parts & 32) != 0 && data.bool()) Text.read(data, version);
-            if ((parts & 64) != 0) data.varInt();
-            if ((parts & 128) != 0) data.bool();
-        }
+        if (bosses.remove(id) != null) bossBars.removeBoss(id);
     }
 }

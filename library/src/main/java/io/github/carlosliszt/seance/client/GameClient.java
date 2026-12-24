@@ -71,6 +71,7 @@ public final class GameClient {
     public UUID login(String address, int timeoutMillis) throws IOException {
         session.connection().setTimeout(timeoutMillis);
         UUID id = new LoginHandler(session).login(name, address, port, this::disconnect);
+        play.setSelf(id);
         if (session.phase() == Phase.CONFIGURATION) configuration.sendInformation();
         session.connection().setTimeout(0);
 

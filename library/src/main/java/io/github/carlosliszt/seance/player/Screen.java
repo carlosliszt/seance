@@ -6,11 +6,16 @@ package io.github.carlosliszt.seance.player;
 
 import com.google.gson.JsonElement;
 import io.github.carlosliszt.seance.SeanceError;
+import io.github.carlosliszt.seance.client.BossBarState;
 import io.github.carlosliszt.seance.client.ClientListener;
 import io.github.carlosliszt.seance.client.EntityState;
 import io.github.carlosliszt.seance.client.Position;
 import io.github.carlosliszt.seance.inventory.Item;
 import io.github.carlosliszt.seance.protocol.io.BlockPosition;
+import io.github.carlosliszt.seance.protocol.text.Text;
+import io.github.carlosliszt.seance.world.Effect;
+import io.github.carlosliszt.seance.world.GameMode;
+import io.github.carlosliszt.seance.world.Sound;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -19,10 +24,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Keeps what a player sees and wakes up who waits for it. The fields are protected by the lock.
+ * Keeps what a player sees and wakes up who waits for it. The fields are protected by the lock, and their
+ * texts keep the color codes.
  *
  * @author Carlos Miguel
  * @since 1.1.0
@@ -45,10 +52,12 @@ final class Screen implements ClientListener {
     final List<ChatMessage> messages = new ArrayList<>();
     final List<String> titles = new ArrayList<>();
     final List<String> actionBars = new ArrayList<>();
+    final List<Sound> sounds = new ArrayList<>();
     final List<PluginMessage> pluginMessages = new ArrayList<>();
     final List<String> history = new ArrayList<>();
     final Map<Integer, EntityState> entities = new LinkedHashMap<>();
     final Map<BlockPosition, Integer> blocks = new HashMap<>();
+    final Map<UUID, BossBarState> bossBars = new LinkedHashMap<>();
     final OpenMenu inventory;
     Item cursor = OpenMenu.NOTHING;
     int heldSlot;
@@ -60,6 +69,14 @@ final class Screen implements ClientListener {
     Book book;
     SignEditor signEditor;
     List<String> sidebar = List.of();
+    List<String> playerList = List.of();
+    String playerListHeader = "";
+    String playerListFooter = "";
+    List<Effect> effects = List.of();
+    GameMode gameMode;
+    int level;
+    float experience;
+    int food = 20;
     Position position;
     Boolean arrived;
     boolean clickAnswered;
@@ -144,7 +161,7 @@ final class Screen implements ClientListener {
     public void onActionBar(String text) {
         update(() -> {
             actionBars.add(text);
-            history.add("[action bar] " + text);
+            history.add("[action bar] " + Text.plain(text));
         });
     }
 
@@ -153,16 +170,53 @@ final class Screen implements ClientListener {
         if (text.isBlank()) return;
         update(() -> {
             titles.add(text);
-            history.add("[title] " + text);
+            history.add("[title] " + Text.plain(text));
         });
     }
 
     @Override
-    public void onHealth(float value) {
+    public void onHealth(float value, int newFood) {
         update(() -> {
             health = value;
+            food = newFood;
             if (value <= 0) died = true;
         });
+    }
+
+    @Override
+    public void onExperience(int newLevel, float progress) {
+        update(() -> {
+            level = newLevel;
+            experience = progress;
+        });
+    }
+
+    @Override
+    public void onGameMode(GameMode value) {
+        update(() -> gameMode = value);
+    }
+
+    @Override
+    public void onEffects(List<Effect> value) {
+        update(() -> effects = value);
+    }
+
+    @Override
+    public void onSound(Sound sound) {
+        update(() -> sounds.add(sound));
+    }
+
+    @Override
+    public void onBossBar(BossBarState bar) {
+        update(() -> {
+            BossBarState before = bossBars.put(bar.id(), bar);
+            if (before == null || !before.title().equals(bar.title())) history.add("[boss bar] " + Text.plain(bar.title()));
+        });
+    }
+
+    @Override
+    public void onBossBarRemoved(UUID id) {
+        update(() -> bossBars.remove(id));
     }
 
     @Override
@@ -229,7 +283,7 @@ final class Screen implements ClientListener {
         update(() -> {
             if (menu != null) menu.open = false;
             menu = unseenMenu = lastMenu = new OpenMenu(player, this, window, title);
-            history.add("[menu] " + title);
+            history.add("[menu] " + Text.plain(title));
         });
     }
 
@@ -298,6 +352,19 @@ final class Screen implements ClientListener {
     @Override
     public void onSidebar(List<String> lines) {
         update(() -> sidebar = lines);
+    }
+
+    @Override
+    public void onPlayerList(List<String> names) {
+        update(() -> playerList = names);
+    }
+
+    @Override
+    public void onPlayerListTexts(String header, String footer) {
+        update(() -> {
+            playerListHeader = header;
+            playerListFooter = footer;
+        });
     }
 
     @Override

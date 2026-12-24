@@ -12,6 +12,7 @@ import io.github.carlosliszt.seance.inventory.Item;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.Nbt;
 import io.github.carlosliszt.seance.protocol.io.PacketReader;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
 import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.util.ArrayList;
@@ -64,7 +65,7 @@ public final class ItemReader {
      * Texts of items had only color codes before becoming components.
      */
     private String text(String text, int componentsSince) {
-        return version.isAtLeast(componentsSince) ? Text.of(Text.parse(text)) : Text.plain(text);
+        return version.isAtLeast(componentsSince) ? ColoredText.of(Text.parse(text)) : ColoredText.of(text);
     }
 
     /**
@@ -127,7 +128,7 @@ public final class ItemReader {
     }
 
     private static String component(PacketReader in) {
-        return Text.of(GSON.toJsonTree(Nbt.read(in)));
+        return ColoredText.of(GSON.toJsonTree(Nbt.read(in)));
     }
 
     private String component(int number) {

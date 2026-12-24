@@ -8,6 +8,8 @@ import io.github.carlosliszt.seance.client.Windows;
 import io.github.carlosliszt.seance.client.Windows.Click;
 import io.github.carlosliszt.seance.inventory.Item;
 import io.github.carlosliszt.seance.inventory.Menu;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
+import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +49,7 @@ final class OpenMenu implements Menu {
 
     @Override
     public String getTitle() {
-        return title;
+        return Text.plain(title);
     }
 
     @Override
@@ -150,7 +152,7 @@ final class OpenMenu implements Menu {
 
     @Override
     public Item expectCursor(String text) {
-        return screen.await("to hold \"" + text + "\" with the cursor", () -> screen.cursor.getName().contains(text) ? screen.cursor : null);
+        return screen.await("to hold \"" + text + "\" with the cursor", () -> screen.cursor.hasName(text) ? screen.cursor : null);
     }
 
     @Override
@@ -170,19 +172,22 @@ final class OpenMenu implements Menu {
 
     @Override
     public void expectClosed() {
-        screen.await("the menu \"" + title + "\" to close", () -> open ? null : true);
+        screen.await("the menu \"" + getTitle() + "\" to close", () -> open ? null : true);
     }
 
     private int find(String text) {
-        return screen.await("an item with \"" + text + "\" in the menu \"" + title + "\"", () -> findBetween(text, 0, items.size()));
+        return screen.await("an item with \"" + text + "\" in the menu \"" + getTitle() + "\"", () -> findBetween(text, 0, items.size()));
     }
 
     private Integer findBetween(String text, int from, int to) {
         for (int slot = from; slot < to; slot++) {
-            Item item = getItem(slot);
-            if (item.getName().contains(text) || item.getLore().stream().anyMatch(line -> line.contains(text))) return slot;
+            if (getItem(slot).hasText(text)) return slot;
         }
         return null;
+    }
+
+    boolean hasTitle(String text) {
+        return ColoredText.contains(title, text);
     }
 
     int window() {
@@ -204,6 +209,6 @@ final class OpenMenu implements Menu {
         for (int slot = 0; slot < items.size(); slot++) {
             if (!items.get(slot).isEmpty()) found.add(slot + ": " + items.get(slot));
         }
-        return "\"" + title + "\" " + found;
+        return "\"" + getTitle() + "\" " + found;
     }
 }

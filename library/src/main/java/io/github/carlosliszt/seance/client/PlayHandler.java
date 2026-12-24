@@ -13,10 +13,13 @@ import io.github.carlosliszt.seance.protocol.item.ItemReader;
 import io.github.carlosliszt.seance.protocol.packet.Clientbound;
 import io.github.carlosliszt.seance.protocol.packet.Serverbound;
 import io.github.carlosliszt.seance.protocol.scoreboard.Sidebar;
+import io.github.carlosliszt.seance.protocol.scoreboard.Teams;
+import io.github.carlosliszt.seance.protocol.text.ColoredText;
 import io.github.carlosliszt.seance.protocol.text.Text;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Reads what happens in the world and tells the listener.
@@ -41,6 +44,11 @@ final class PlayHandler {
     private final Movement movement;
     private final EntityTracker entities;
     private final BlockReader blocks;
+    private final Teams teams;
+    private final PlayerList players;
+    private final BossBars bossBars;
+    private final Effects effects;
+    private final SoundReader sounds;
     private boolean loaded;
     private boolean refused;
     private volatile int windowState;
@@ -56,9 +64,21 @@ final class PlayHandler {
         version = session.version();
         chat = new ChatReader(version, chatTypes, listener);
         items = new ItemReader(version);
-        sidebar = new Sidebar(version);
-        entities = new EntityTracker(version, listener);
+        teams = new Teams(version);
+        sidebar = new Sidebar(version, teams);
+        players = new PlayerList(version, teams, listener);
+        bossBars = new BossBars(version, listener);
+        entities = new EntityTracker(version, players, bossBars, listener);
+        effects = new Effects(version, listener);
+        sounds = new SoundReader(version);
         blocks = new BlockReader(version, listener);
+    }
+
+    /**
+     * @param id the id given to the player in the login
+     */
+    void setSelf(UUID id) {
+        players.setSelf(id);
     }
 
     /**
@@ -78,6 +98,7 @@ final class PlayHandler {
             case RESPAWN -> {
                 loaded = false;
                 entities.clear();
+                effects.clear();
             }
             case CHAT -> chat.chat(data);
             case SYSTEM_CHAT -> chat.system(data);
@@ -86,7 +107,17 @@ final class PlayHandler {
             case SET_ACTION_BAR_TEXT -> listener.onActionBar(text(data));
             case SET_TITLE_TEXT, SET_SUBTITLE_TEXT -> listener.onTitle(text(data));
             case SET_TITLES -> title(data);
-            case SET_HEALTH -> listener.onHealth(data.float32());
+            case SET_HEALTH -> listener.onHealth(data.float32(), data.varInt());
+            case SET_EXPERIENCE -> {
+                float progress = data.float32();
+                listener.onExperience(data.varInt(), progress);
+            }
+            case UPDATE_MOB_EFFECT -> effects.update(data);
+            case REMOVE_MOB_EFFECT -> effects.remove(data);
+            case BOSS_EVENT -> bossBars.read(data);
+            case SOUND, SOUND_ENTITY, CUSTOM_SOUND -> listener.onSound(sounds.read(type, data));
+            case PLAYER_INFO, PLAYER_INFO_UPDATE, PLAYER_INFO_REMOVE -> players.handle(type, data);
+            case TAB_LIST -> listener.onPlayerListTexts(text(data), text(data));
             case PLAYER_POSITION -> move(data);
             case OPEN_SCREEN -> openMenu(data);
             case CONTAINER_CLOSE -> listener.onMenuClose();
@@ -97,7 +128,7 @@ final class PlayHandler {
             case SET_CARRIED_ITEM, SET_HELD_SLOT -> listener.onHeldSlot(data.int8());
             case CONTAINER_ACK -> confirm(data);
             case ADD_ENTITY, ADD_MOB, ADD_PLAYER, MOVE_ENTITY_POS, MOVE_ENTITY_POS_ROT, TELEPORT_ENTITY, ENTITY_POSITION_SYNC,
-                    SET_ENTITY_DATA, REMOVE_ENTITY, REMOVE_ENTITIES, PLAYER_INFO, PLAYER_INFO_UPDATE -> entities.handle(type, data);
+                    SET_ENTITY_DATA, REMOVE_ENTITY, REMOVE_ENTITIES -> entities.handle(type, data);
             case BLOCK_UPDATE, CHUNK_BLOCKS_UPDATE, SECTION_BLOCKS_UPDATE -> blocks.handle(type, data);
             case OPEN_SIGN_EDITOR -> openSign(data);
             case OPEN_BOOK -> listener.onBook();
@@ -112,12 +143,16 @@ final class PlayHandler {
     }
 
     private String text(PacketReader data) {
-        return Text.of(Text.read(data, version));
+        return ColoredText.of(Text.read(data, version));
     }
 
     private void login(PacketReader data) {
         loaded = false;
         entities.clear();
+        effects.clear();
+        bossBars.clear();
+        players.clear();
+        effects.setSelf(data.int32());
         if (version.isAtLeast(ServerVersion.V1_20_2)) return;
         if (version.isAtLeast(ServerVersion.V1_19)) chatTypes.readLogin(data);
         configuration.sendInformation();
@@ -245,7 +280,10 @@ final class PlayHandler {
             case SET_SCORE -> sidebar.score(data);
             case RESET_SCORE -> sidebar.resetScore(data);
             case SET_DISPLAY_OBJECTIVE -> sidebar.display(data);
-            default -> sidebar.team(data);
+            default -> {
+                teams.update(data);
+                players.show();
+            }
         }
         listener.onSidebar(sidebar.lines());
     }

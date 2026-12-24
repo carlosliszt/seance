@@ -65,7 +65,6 @@ final class ChatTypes {
      * Reads the registries sent with the world, between 1.19 and 1.20.1.
      */
     void readLogin(PacketReader in) {
-        in.int32();
         in.bool();
         in.int8();
         in.int8();

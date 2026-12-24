@@ -8,6 +8,7 @@ import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.PacketReader;
 import io.github.carlosliszt.seance.protocol.io.PacketWriter;
 import io.github.carlosliszt.seance.protocol.packet.Clientbound;
+import io.github.carlosliszt.seance.protocol.scoreboard.Teams;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -30,11 +31,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 class EntityTrackerTest {
 
     private final List<Object> seen = new ArrayList<>();
+    private PlayerList players;
 
     private EntityTracker tracker(int protocol) {
         ClientListener listener = (ClientListener) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{ClientListener.class}, (proxy, method, values) -> seen.add(values[0]) ? null : null);
-        return new EntityTracker(new ServerVersion("test", protocol), listener);
+        ServerVersion version = new ServerVersion("test", protocol);
+        players = new PlayerList(version, new Teams(version), listener);
+        return new EntityTracker(version, players, new BossBars(version, listener), listener);
     }
 
     private static void send(EntityTracker tracker, Clientbound type, PacketWriter data) {
@@ -50,9 +54,9 @@ class EntityTrackerTest {
         EntityTracker tracker = tracker(ServerVersion.V1_8);
         send(tracker, Clientbound.ADD_MOB, new PacketWriter().varInt(7).int8(30).int32(32).int32(64).int32(-48)
                 .bytes(new byte[9]).int8(0).int8(0).int8(4 << 5 | 2).string("§aShop").int8(0x7F));
-        assertEquals(new EntityState(7, "Shop", 1, 2, -1.5), last());
+        assertEquals(new EntityState(7, "§aShop", 1, 2, -1.5), last());
         send(tracker, Clientbound.MOVE_ENTITY_POS, new PacketWriter().varInt(7).int8(16).int8(0).int8(-32).bool(true));
-        assertEquals(new EntityState(7, "Shop", 1.5, 2, -2.5), last());
+        assertEquals(new EntityState(7, "§aShop", 1.5, 2, -2.5), last());
         send(tracker, Clientbound.REMOVE_ENTITIES, new PacketWriter().varInt(1).varInt(7));
         assertEquals(7, last());
     }
@@ -96,16 +100,26 @@ class EntityTrackerTest {
     void remembersTheNameOfNpcsOutOfTheList() {
         UUID id = UUID.randomUUID();
         EntityTracker tracker = tracker(ServerVersion.V1_21_4);
-        send(tracker, Clientbound.PLAYER_INFO_UPDATE, new PacketWriter().int8(1 | 8).varInt(1).uuid(id).string("Shop")
-                .varInt(1).string("textures").string("skin").bool(false).bool(true));
+        players.handle(Clientbound.PLAYER_INFO_UPDATE, new PacketReader(new PacketWriter().int8(1 | 8).varInt(1).uuid(id).string("Shop")
+                .varInt(1).string("textures").string("skin").bool(false).bool(true).toByteArray()));
         send(tracker, Clientbound.ADD_ENTITY, new PacketWriter().varInt(9).uuid(id).varInt(1).bytes(new byte[24 + 12]));
         assertEquals(new EntityState(9, "Shop", 0, 0, 0), last());
     }
 
     @Test
+    void showsTheBossesOf1_8AsBars() {
+        EntityTracker tracker = tracker(ServerVersion.V1_8);
+        send(tracker, Clientbound.ADD_MOB, new PacketWriter().varInt(7).int8(64).bytes(new byte[12 + 3 + 6])
+                .int8(4 << 5 | 2).string("§cEvent").int8(3 << 5 | 6).float32(150).int8(0x7F));
+        assertEquals(new BossBarState(new UUID(0, 7), "§cEvent", 0.5f, "purple"), last());
+        send(tracker, Clientbound.REMOVE_ENTITIES, new PacketWriter().varInt(1).varInt(7));
+        assertEquals(new UUID(0, 7), last());
+    }
+
+    @Test
     void stopsAtDataThatItDoesNotKnow() {
         EntityNames names = new EntityNames(new ServerVersion("test", ServerVersion.V1_21_4));
-        assertNull(names.read(new PacketReader(new PacketWriter().int8(8).varInt(7).varInt(3).toByteArray())));
+        assertNull(names.read(new PacketReader(new PacketWriter().int8(8).varInt(7).varInt(3).toByteArray())).name());
     }
 
     private static byte[] text(int protocol) {
