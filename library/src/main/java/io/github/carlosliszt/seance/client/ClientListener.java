@@ -56,6 +56,11 @@ public interface ClientListener {
     void onWalkEnd(boolean arrived);
 
     /**
+     * @param finished whether the player came down by itself, without being moved by the server
+     */
+    void onLand(boolean finished);
+
+    /**
      * An entity appeared or changed.
      */
     void onEntity(EntityState entity);

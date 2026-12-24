@@ -79,6 +79,7 @@ final class Screen implements ClientListener {
     int food = 20;
     Position position;
     Boolean arrived;
+    Boolean landed;
     boolean clickAnswered;
     String kicked;
     float health = 20;
@@ -227,6 +228,11 @@ final class Screen implements ClientListener {
     @Override
     public void onWalkEnd(boolean value) {
         update(() -> arrived = value);
+    }
+
+    @Override
+    public void onLand(boolean finished) {
+        update(() -> landed = finished);
     }
 
     @Override

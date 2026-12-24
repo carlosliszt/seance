@@ -27,6 +27,10 @@ public record Position(double x, double y, double z, float yaw, float pitch) {
                 target.yaw, target.pitch);
     }
 
+    Position raised(double height) {
+        return new Position(x, y + height, z, yaw, pitch);
+    }
+
     PacketWriter write(PacketWriter out) {
         return out.float64(x).float64(y).float64(z).float32(yaw).float32(pitch);
     }

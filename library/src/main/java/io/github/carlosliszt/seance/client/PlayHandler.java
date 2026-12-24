@@ -99,6 +99,7 @@ final class PlayHandler {
                 loaded = false;
                 entities.clear();
                 effects.clear();
+                movement.stand();
             }
             case CHAT -> chat.chat(data);
             case SYSTEM_CHAT -> chat.system(data);
@@ -152,7 +153,9 @@ final class PlayHandler {
         effects.clear();
         bossBars.clear();
         players.clear();
-        effects.setSelf(data.int32());
+        int self = data.int32();
+        effects.setSelf(self);
+        movement.setSelf(self);
         if (version.isAtLeast(ServerVersion.V1_20_2)) return;
         if (version.isAtLeast(ServerVersion.V1_19)) chatTypes.readLogin(data);
         configuration.sendInformation();

@@ -192,6 +192,28 @@ public final class GameClient {
         movement.walkTo(x, y, z);
     }
 
+    /**
+     * Blocks walked in a second.
+     */
+    public double getSpeed() {
+        return movement.getSpeed();
+    }
+
+    public void sneak(boolean pressed) {
+        movement.sneak(pressed);
+    }
+
+    public void sprint(boolean pressed) {
+        movement.sprint(pressed);
+    }
+
+    /**
+     * Jumps in the place or while walking.
+     */
+    public void jump() {
+        movement.jump();
+    }
+
     public void look(float yaw, float pitch) {
         movement.look(yaw, pitch);
     }

@@ -46,7 +46,6 @@ import java.util.stream.IntStream;
  */
 public final class TestPlayer implements AutoCloseable {
 
-    private static final double WALKING_SPEED = 4;
     private static final int HOTBAR_SIZE = 9;
     private static final int SIGN_LINES = 4;
     private static final Duration A_MOMENT = Duration.ofMillis(500);
@@ -689,8 +688,54 @@ public final class TestPlayer implements AutoCloseable {
             screen.arrived = null;
         }
         act(() -> client.walkTo(x, y, z));
-        Duration walk = timeout.plusMillis((long) (distance / WALKING_SPEED * 1000));
+        Duration walk = timeout.plusMillis((long) (distance / client.getSpeed() * 1000));
         return screen.await("to walk to " + place(x, y, z), walk, () -> screen.arrived);
+    }
+
+    /**
+     * Holds the key to sneak. The player walks slower until {@link #stopSneaking()} or until it respawns.
+     *
+     * @since 1.2.0
+     */
+    public void sneak() {
+        act(() -> client.sneak(true));
+    }
+
+    /**
+     * @since 1.2.0
+     */
+    public void stopSneaking() {
+        act(() -> client.sneak(false));
+    }
+
+    /**
+     * Starts to sprint. The player walks faster until {@link #stopSprinting()} or until it respawns.
+     *
+     * @since 1.2.0
+     */
+    public void sprint() {
+        act(() -> client.sprint(true));
+    }
+
+    /**
+     * @since 1.2.0
+     */
+    public void stopSprinting() {
+        act(() -> client.sprint(false));
+    }
+
+    /**
+     * Jumps in the place and waits to be on the ground again, at the same height.
+     *
+     * @return whether the player came down by itself. If not, the server moved it before
+     * @since 1.2.0
+     */
+    public boolean jump() {
+        synchronized (lock) {
+            screen.landed = null;
+        }
+        act(client::jump);
+        return screen.await("to jump", () -> screen.landed);
     }
 
     /**
