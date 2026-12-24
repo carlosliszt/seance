@@ -9,7 +9,9 @@ subprojects {
     }
 
     repositories {
-        mavenCentral()
+        mavenCentral {
+            content { excludeGroup 'org.spigotmc' }
+        }
         maven {
             url = 'https://hub.spigotmc.org/nexus/repository/public/'
             content { includeModule 'org.spigotmc', 'spigot-api' }
