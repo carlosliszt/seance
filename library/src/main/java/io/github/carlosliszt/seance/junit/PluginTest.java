@@ -13,7 +13,7 @@ import java.lang.annotation.Target;
 
 /**
  * Starts a server with plugins for the tests of a class, which can have a
- * {@link io.github.carlosliszt.seance.TestServer} as a parameter. Players leave after each test.
+ * {@link io.github.carlosliszt.seance.server.TestServer} as a parameter. Players leave after each test.
  *
  * <p>Without {@code seance.server}, the tests are skipped.
  *

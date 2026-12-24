@@ -4,17 +4,19 @@
  */
 package io.github.carlosliszt.seance.example;
 
-import io.github.carlosliszt.seance.Menu;
+import io.github.carlosliszt.seance.inventory.Menu;
 import io.github.carlosliszt.seance.SeanceError;
-import io.github.carlosliszt.seance.TestPlayer;
-import io.github.carlosliszt.seance.TestServer;
+import io.github.carlosliszt.seance.player.TestPlayer;
+import io.github.carlosliszt.seance.server.TestServer;
 import io.github.carlosliszt.seance.junit.PluginTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,7 +47,7 @@ class ClansTest {
 
         bob.expectMessage("Ana joined the clan");
         ana.expectSidebar("Tag: ABC");
-        assertFalse(menu.isOpen());
+        menu.expectClosed();
     }
 
     @Test
@@ -97,9 +99,18 @@ class ClansTest {
     void clicksTextsInTheChat(TestServer server) {
         TestPlayer bob = server.join("Bob");
         server.console("tellraw Bob {\"text\":\"Want a clan? \",\"extra\":[{\"text\":\"[Create]\","
-                + "\"clickEvent\":{\"action\":\"run_command\",\"value\":\"/clan create ABC\"}}]}");
+                + "\"clickEvent\":{\"action\":\"run_command\",\"value\":\"/clan create ABC\"},"
+                + "\"click_event\":{\"action\":\"run_command\",\"command\":\"/clan create ABC\"}}]}");
         bob.expectMessage("Want a clan?").click("Create");
         bob.expectMessage("Clan ABC created");
+    }
+
+    @Test
+    void talksInTheChat(TestServer server) {
+        TestPlayer bob = server.join("Bob");
+        TestPlayer ana = server.join("Ana");
+        bob.say("hello, Ana");
+        assertEquals("<Bob> hello, Ana", ana.expectMessage("hello").getText());
     }
 
     @Test
@@ -107,6 +118,21 @@ class ClansTest {
         TestPlayer bob = server.join("Bob");
         server.console("kick Bob See you");
         assertEquals("See you", bob.expectKick());
+    }
+
+    @Test
+    void keepsWhatWasSeenByWhoLeft(TestServer server, @TempDir Path folder) throws Exception {
+        TestPlayer bob = server.join("Bob");
+        bob.run("/clan create ABC");
+        bob.expectMessage("Clan ABC created");
+        server.console("kick Bob See you");
+        bob.expectKick();
+        server.join("Bob");
+        server.saveHistory(folder);
+
+        List<String> history = Files.readAllLines(folder.resolve("Bob.txt"));
+        assertTrue(history.contains("Clan ABC created."), history.toString());
+        assertTrue(history.contains("[disconnected] See you"), history.toString());
     }
 
     @Test

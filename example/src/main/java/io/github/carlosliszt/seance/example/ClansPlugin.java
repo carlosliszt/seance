@@ -18,6 +18,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -39,6 +40,17 @@ import java.util.UUID;
 public final class ClansPlugin extends JavaPlugin implements Listener {
 
     private static final String MENU = "Clan invitation";
+
+    /**
+     * Marks the menu, whose title can't be read in the same way in every version.
+     */
+    private static final class InvitationMenu implements InventoryHolder {
+
+        @Override
+        public Inventory getInventory() {
+            return null;
+        }
+    }
 
     private final Map<UUID, Clan> clans = new HashMap<>();
     private final Map<UUID, Clan> invitations = new HashMap<>();
@@ -85,7 +97,7 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
             player.sendMessage(ChatColor.RED + "Nobody invited you.");
             return;
         }
-        Inventory menu = Bukkit.createInventory(null, 27, MENU);
+        Inventory menu = Bukkit.createInventory(new InvitationMenu(), 27, MENU);
         menu.setItem(11, item(Material.EMERALD, ChatColor.GREEN + "Accept", "Join " + clan.tag));
         menu.setItem(15, item(Material.REDSTONE, ChatColor.RED + "Decline", "Stay without a clan"));
         player.openInventory(menu);
@@ -128,7 +140,7 @@ public final class ClansPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent event) {
-        if (!event.getInventory().getTitle().equals(MENU)) return;
+        if (!(event.getInventory().getHolder() instanceof InvitationMenu)) return;
         event.setCancelled(true);
         Player player = (Player) event.getWhoClicked();
         if (event.getRawSlot() == 11) join(player, invitations.remove(player.getUniqueId()));

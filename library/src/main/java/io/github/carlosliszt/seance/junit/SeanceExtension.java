@@ -4,9 +4,8 @@
  */
 package io.github.carlosliszt.seance.junit;
 
-import io.github.carlosliszt.seance.ServerBuilder;
-import io.github.carlosliszt.seance.TestPlayer;
-import io.github.carlosliszt.seance.TestServer;
+import io.github.carlosliszt.seance.server.ServerBuilder;
+import io.github.carlosliszt.seance.server.TestServer;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolver;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 
@@ -72,9 +70,7 @@ public final class SeanceExtension implements ExecutionCondition, BeforeAllCallb
     @Override
     public void afterEach(ExtensionContext context) throws IOException {
         if (context.getExecutionException().isPresent()) {
-            Path folder = server.getDirectory().resolve("players").resolve(context.getRequiredTestMethod().getName());
-            Files.createDirectories(folder);
-            for (TestPlayer player : server.getPlayers()) Files.write(folder.resolve(player.getName() + ".txt"), player.getHistory());
+            server.saveHistory(server.getDirectory().resolve("players").resolve(context.getRequiredTestMethod().getName()));
         }
         server.leaveAll();
     }
