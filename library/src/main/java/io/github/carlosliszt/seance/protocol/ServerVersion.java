@@ -22,13 +22,17 @@ public record ServerVersion(String name, int protocol) {
     public static final int V1_13_1 = 401;
     public static final int V1_13_2 = 404;
     public static final int V1_14 = 477;
+    public static final int V1_15 = 573;
     public static final int V1_16 = 735;
+    public static final int V1_16_2 = 751;
     public static final int V1_17 = 755;
     public static final int V1_17_1 = 756;
     public static final int V1_18 = 757;
     public static final int V1_19 = 759;
     public static final int V1_19_1 = 760;
     public static final int V1_19_3 = 761;
+    public static final int V1_19_4 = 762;
+    public static final int V1_20 = 763;
     public static final int V1_20_2 = 764;
     public static final int V1_20_3 = 765;
     public static final int V1_20_5 = 766;

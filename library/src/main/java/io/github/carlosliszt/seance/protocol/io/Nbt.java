@@ -4,6 +4,7 @@
  */
 package io.github.carlosliszt.seance.protocol.io;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +19,8 @@ import java.util.Map;
 public final class Nbt {
 
     private static final int END = 0;
+    private static final int STRING = 8;
+    private static final int LIST = 9;
     private static final int COMPOUND = 10;
 
     private Nbt() {
@@ -45,6 +48,68 @@ public final class Nbt {
         return type == END ? Map.of() : value(in, type);
     }
 
+    /**
+     * Writes what was read by {@link #readNamed}.
+     */
+    public static void writeNamed(PacketWriter out, Map<?, ?> root) {
+        out.int8(COMPOUND);
+        write(out, "");
+        write(out, root);
+    }
+
+    private static int type(Object value) {
+        if (value instanceof Byte) return 1;
+        if (value instanceof Short) return 2;
+        if (value instanceof Integer) return 3;
+        if (value instanceof Long) return 4;
+        if (value instanceof Float) return 5;
+        if (value instanceof Double) return 6;
+        if (value instanceof byte[]) return 7;
+        if (value instanceof String) return STRING;
+        if (value instanceof List) return LIST;
+        if (value instanceof Map) return COMPOUND;
+        if (value instanceof int[]) return 11;
+        if (value instanceof long[]) return 12;
+        throw new IllegalArgumentException("Not a value of NBT: " + value);
+    }
+
+    private static void write(PacketWriter out, Object value) {
+        switch (type(value)) {
+            case 1 -> out.int8((Byte) value);
+            case 2 -> out.int16((Short) value);
+            case 3 -> out.int32((Integer) value);
+            case 4 -> out.int64((Long) value);
+            case 5 -> out.float32((Float) value);
+            case 6 -> out.float64((Double) value);
+            case 7 -> out.int32(((byte[]) value).length).bytes((byte[]) value);
+            case STRING -> {
+                byte[] text = ((String) value).getBytes(StandardCharsets.UTF_8);
+                out.int16(text.length).bytes(text);
+            }
+            case LIST -> {
+                List<?> list = (List<?>) value;
+                out.int8(list.isEmpty() ? END : type(list.get(0))).int32(list.size());
+                for (Object element : list) write(out, element);
+            }
+            case COMPOUND -> {
+                ((Map<?, ?>) value).forEach((name, child) -> {
+                    out.int8(type(child));
+                    write(out, name);
+                    write(out, child);
+                });
+                out.int8(END);
+            }
+            case 11 -> {
+                out.int32(((int[]) value).length);
+                for (int number : (int[]) value) out.int32(number);
+            }
+            default -> {
+                out.int32(((long[]) value).length);
+                for (long number : (long[]) value) out.int64(number);
+            }
+        }
+    }
+
     private static Object value(PacketReader in, int type) {
         switch (type) {
             case 1:
@@ -61,9 +126,9 @@ public final class Nbt {
                 return in.float64();
             case 7:
                 return in.bytes(in.int32());
-            case 8:
+            case STRING:
                 return in.text(in.unsigned16());
-            case 9:
+            case LIST:
                 int element = in.int8();
                 int size = in.int32();
                 List<Object> list = new ArrayList<>();

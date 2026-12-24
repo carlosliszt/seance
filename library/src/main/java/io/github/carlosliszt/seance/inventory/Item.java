@@ -4,6 +4,9 @@
  */
 package io.github.carlosliszt.seance.inventory;
 
+import com.google.gson.JsonElement;
+import io.github.carlosliszt.seance.protocol.text.Text;
+
 import java.util.List;
 
 /**
@@ -19,17 +22,28 @@ public final class Item {
     private final int data;
     private final String name;
     private final List<String> lore;
+    private final List<JsonElement> pages;
     private final byte[] encoded;
 
     /**
      * @param encoded the item as it came from the server, sent back when it is clicked
      */
     public Item(int id, int count, int data, String name, List<String> lore, byte[] encoded) {
+        this(id, count, data, name, lore, List.of(), encoded);
+    }
+
+    /**
+     *  pages   what is written, if it is a book
+     *  encoded the item as it came from the server
+     *  1.1.0
+     */
+    public Item(int id, int count, int data, String name, List<String> lore, List<JsonElement> pages, byte[] encoded) {
         this.id = id;
         this.count = count;
         this.data = data;
         this.name = name;
         this.lore = lore;
+        this.pages = pages;
         this.encoded = encoded;
     }
 
@@ -69,6 +83,22 @@ public final class Item {
 
     public List<String> getLore() {
         return lore;
+    }
+
+    /**
+     * What is written in a book, or an empty list for other items.
+     *
+     * @since 1.1.0
+     */
+    public List<String> getPages() {
+        return pages.stream().map(Text::of).toList();
+    }
+
+    /**
+     * The pages with their colors and clicks.
+     */
+    public List<JsonElement> pages() {
+        return pages;
     }
 
     public boolean isEmpty() {

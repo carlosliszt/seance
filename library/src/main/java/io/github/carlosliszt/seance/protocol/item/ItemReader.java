@@ -5,6 +5,9 @@
 package io.github.carlosliszt.seance.protocol.item;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonPrimitive;
 import io.github.carlosliszt.seance.inventory.Item;
 import io.github.carlosliszt.seance.protocol.ServerVersion;
 import io.github.carlosliszt.seance.protocol.io.Nbt;
@@ -52,7 +55,9 @@ public final class ItemReader {
         String name = texts.get("Name") instanceof String text ? text(text, ServerVersion.V1_13) : "";
         List<String> lore = texts.get("Lore") instanceof List<?> lines
                 ? lines.stream().map(line -> text(String.valueOf(line), ServerVersion.V1_14)).toList() : List.of();
-        return new Item(id, count, data, name, lore, in.since(start));
+        List<JsonElement> pages = ((Map<?, ?>) tag).get("pages") instanceof List<?> written
+                ? written.stream().map(page -> page(String.valueOf(page))).toList() : List.of();
+        return new Item(id, count, data, name, lore, pages, in.since(start));
     }
 
     /**
@@ -60,6 +65,18 @@ public final class ItemReader {
      */
     private String text(String text, int componentsSince) {
         return version.isAtLeast(componentsSince) ? Text.of(Text.parse(text)) : Text.plain(text);
+    }
+
+    /**
+     * Pages are components after the book is signed and plain texts before it.
+     */
+    private static JsonElement page(String text) {
+        boolean component = text.startsWith("{") || text.startsWith("[") || text.startsWith("\"");
+        try {
+            return component ? Text.parse(text) : new JsonPrimitive(text);
+        } catch (JsonParseException plain) {
+            return new JsonPrimitive(text);
+        }
     }
 
     private Item readComponents(PacketReader in) {
@@ -73,6 +90,7 @@ public final class ItemReader {
         String customName = "";
         String itemName = "";
         List<String> lore = new ArrayList<>();
+        List<JsonElement> pages = new ArrayList<>();
         for (int i = 0; i < added; i++) {
             String component = component(in.varInt());
             switch (component) {
@@ -81,11 +99,31 @@ public final class ItemReader {
                 case "lore" -> {
                     for (int left = in.varInt(); left > 0; left--) lore.add(component(in));
                 }
+                case "writable_book_content" -> {
+                    for (int left = in.varInt(); left > 0; left--) {
+                        pages.add(new JsonPrimitive(in.string()));
+                        if (in.bool()) in.string();
+                    }
+                }
+                case "written_book_content" -> readBook(in, pages);
                 default -> shapes.get(component).skip(in);
             }
         }
         for (int i = 0; i < removed; i++) in.varInt();
-        return new Item(id, count, 0, customName.isEmpty() ? itemName : customName, List.copyOf(lore), in.since(start));
+        return new Item(id, count, 0, customName.isEmpty() ? itemName : customName, List.copyOf(lore), List.copyOf(pages),
+                in.since(start));
+    }
+
+    private static void readBook(PacketReader in, List<JsonElement> pages) {
+        in.string();
+        if (in.bool()) in.string();
+        in.string();
+        in.varInt();
+        for (int left = in.varInt(); left > 0; left--) {
+            pages.add(GSON.toJsonTree(Nbt.read(in)));
+            if (in.bool()) Nbt.read(in);
+        }
+        in.bool();
     }
 
     private static String component(PacketReader in) {

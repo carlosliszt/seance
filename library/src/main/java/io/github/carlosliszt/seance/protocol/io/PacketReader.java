@@ -32,6 +32,16 @@ public final class PacketReader {
         throw new IllegalStateException("VarInt with more than 5 bytes");
     }
 
+    public long varLong() {
+        long value = 0;
+        for (int shift = 0; shift < 70; shift += 7) {
+            byte next = buffer.get();
+            value |= (long) (next & 0x7F) << shift;
+            if (next >= 0) return value;
+        }
+        throw new IllegalStateException("VarLong with more than 10 bytes");
+    }
+
     public boolean bool() {
         return buffer.get() != 0;
     }

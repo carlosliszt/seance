@@ -53,4 +53,12 @@ class PacketTest {
         byte[] list = new PacketWriter().int8(9).int8(3).int32(2).int32(7).int32(8).toByteArray();
         assertEquals(List.of(7, 8), Nbt.read(new PacketReader(list)));
     }
+
+    @Test
+    void writesTheNbtThatItReads() {
+        Map<String, Object> root = Map.of("a", (byte) 1, "b", List.of("x", "y"), "c", Map.of("d", 5L, "e", 2.5), "f", (short) 3);
+        PacketWriter out = new PacketWriter();
+        Nbt.writeNamed(out, root);
+        assertEquals(root, Nbt.readNamed(new PacketReader(out.toByteArray())));
+    }
 }

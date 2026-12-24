@@ -93,4 +93,17 @@ class ItemReaderTest {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         return new PacketWriter().int16(bytes.length).bytes(bytes).toByteArray();
     }
+
+    @Test
+    void readsThePagesOfBooks() {
+        PacketWriter old = new PacketWriter().int16(387).int8(1).int16(0).int8(COMPOUND).bytes(text(""));
+        old.int8(LIST).bytes(text("pages")).int8(STRING).int32(2).bytes(text("{\"text\":\"One\"}")).bytes(text("Page two")).int8(0);
+        assertEquals(List.of("One", "Page two"), reader(ServerVersion.V1_8).read(new PacketReader(old.toByteArray())).getPages());
+
+        List<String> components = ComponentNames.of(ServerVersion.V1_21_4);
+        PacketWriter book = new PacketWriter().varInt(1).varInt(9).varInt(1).varInt(0);
+        book.varInt(components.indexOf("written_book_content")).string("Title").bool(false).string("Bob").varInt(0);
+        book.varInt(1).int8(STRING).bytes(text("One")).bool(false).bool(true);
+        assertEquals(List.of("One"), reader(ServerVersion.V1_21_4).read(new PacketReader(book.toByteArray())).getPages());
+    }
 }
