@@ -51,6 +51,13 @@ jobs:
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/paper.jar" "https://fill-data.papermc.io/v1/objects/$SHA256/paper-$PAPER.jar"
           echo "$SHA256  $RUNNER_TEMP/paper.jar" | sha256sum -c
+      - name: Download dependencies
+        run: |
+          for wait in 20 60 0; do
+            ./gradlew :library:test :example:testClasses && exit 0
+            sleep $wait
+          done
+          exit 1
       - name: Build
         run: |
           export SEANCE_SERVER="$RUNNER_TEMP/paper.jar" SEANCE_JAVA="$JAVA_HOME_${{ matrix.java }}_X64" SEANCE_EULA=true
