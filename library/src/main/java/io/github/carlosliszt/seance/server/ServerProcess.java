@@ -76,8 +76,15 @@ final class ServerProcess implements AutoCloseable {
         }
     }
 
+    /**
+     * Waits for the server to run commands. Old versions write "Done" before they know their own version or let players
+     * in, which takes long on a busy computer.
+     */
     void awaitStart(Duration timeout) {
+        long end = System.nanoTime() + timeout.toNanos();
         expect(timeout, "Done (");
+        write("minecraft:list");
+        expect(Duration.ofNanos(end - System.nanoTime()), "players online");
     }
 
     String expect(Duration timeout, String... texts) {
