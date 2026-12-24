@@ -8,6 +8,11 @@
 ![JUnit 5](https://img.shields.io/badge/JUnit-5-8b0000?style=flat-square)
 ![MIT](https://img.shields.io/badge/license-MIT-8b0000?style=flat-square)
 
+<p align="center">
+  <img src="docs/demo.gif" alt="A test runs on the left while its player, Bob, does each step in the game on the right: walks to the vault and is refused, talks to the recruiter, replaces a block, creates a clan and enters the vault"><br>
+  <sub>A test with pauses between the steps, watched from inside the server.</sub>
+</p>
+
 ```java
 @PluginTest("build/libs/clans.jar")
 class ClansTest {
