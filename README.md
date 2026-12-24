@@ -44,7 +44,7 @@ repositories {
 }
 
 dependencies {
-    testImplementation 'com.github.carlosliszt:seance:1.0.0'
+    testImplementation 'com.github.carlosliszt:seance:1.1.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
 }
