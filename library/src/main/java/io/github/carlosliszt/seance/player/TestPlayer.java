@@ -40,6 +40,8 @@ public final class TestPlayer implements AutoCloseable {
     private static final int HOTBAR_SIZE = 9;
     private static final int SIGN_LINES = 4;
     private static final Duration A_MOMENT = Duration.ofMillis(500);
+    // A refused block is told as broken first, and comes back right after
+    private static final Duration REFUSAL = Duration.ofMillis(100);
     private static final Duration BETWEEN_BOOKS = Duration.ofMillis(1500);
 
     private final String name;
@@ -624,23 +626,28 @@ public final class TestPlayer implements AutoCloseable {
     }
 
     /**
-     * Waits for a block to become air.
+     * Waits for a block to become air and stay like that.
      *
      * @since 1.1.0
      */
     public void expectBroken(int x, int y, int z) {
         BlockPosition block = new BlockPosition(x, y, z);
-        screen.await("the block at " + block + " to be broken", () -> isAir(block, true));
+        do {
+            screen.await("the block at " + block + " to be broken", () -> isAir(block, true));
+        } while (screen.poll(REFUSAL, () -> isAir(block, false)) != null);
     }
 
     /**
-     * Checks that a block doesn't become air in the next half second. Harder blocks need more time than that to break.
+     * Checks that a block is still there after half a second. Harder blocks need more time than that to break.
      *
      * @since 1.1.0
      */
     public void expectNotBroken(int x, int y, int z) {
         BlockPosition block = new BlockPosition(x, y, z);
-        if (screen.poll(A_MOMENT, () -> isAir(block, true)) != null) throw new SeanceError(name + " broke the block at " + block);
+        screen.poll(A_MOMENT, () -> screen.kicked);
+        synchronized (lock) {
+            if (isAir(block, true) != null) throw new SeanceError(name + " broke the block at " + block);
+        }
     }
 
     /**
