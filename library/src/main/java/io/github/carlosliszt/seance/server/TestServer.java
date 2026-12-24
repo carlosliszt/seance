@@ -137,6 +137,15 @@ public final class TestServer implements AutoCloseable {
     }
 
     /**
+     * Ignores what the console has written until now, so that {@link #expectLog} only finds new lines.
+     *
+     * @since 1.2.0
+     */
+    public void clearLog() {
+        process.skipLines();
+    }
+
+    /**
      * The version that the server says it is, with the number of its protocol.
      */
     public ServerVersion getVersion() {

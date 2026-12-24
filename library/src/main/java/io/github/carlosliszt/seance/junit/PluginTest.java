@@ -29,4 +29,12 @@ public @interface PluginTest {
      * Jars of the plugins, from the folder of the project.
      */
     String[] value();
+
+    /**
+     * Name of a server used by all the classes that say the same name and plugins. Empty for a server of its own.
+     *
+     * @see SeanceExtension#shared
+     * @since 1.2.0
+     */
+    String server() default "";
 }

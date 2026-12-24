@@ -87,6 +87,15 @@ final class ServerProcess implements AutoCloseable {
         expect(Duration.ofNanos(end - System.nanoTime()), "players online");
     }
 
+    /**
+     * Forgets the lines that nobody waited for.
+     */
+    void skipLines() {
+        synchronized (lines) {
+            unseen.clear();
+        }
+    }
+
     String expect(Duration timeout, String... texts) {
         long end = System.nanoTime() + timeout.toNanos();
         synchronized (lines) {

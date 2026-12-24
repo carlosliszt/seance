@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author Carlos Miguel
  * @since 1.0.0
  */
-@PluginTest("build/libs/clans.jar")
+@PluginTest(value = "build/libs/clans.jar", server = "clans")
 class ClansTest {
 
     @Test

@@ -136,7 +136,7 @@ chest.drag(9, 10);
 
 There are also `rightClick`, `swap`, `drop`, `dropAll`, `clickOutside` and, for anvils, `rename`.
 
-The server has `console`, `op`, `expectLog`, `getVersion` and `getDirectory`.
+The server has `console`, `op`, `expectLog`, `clearLog`, `getVersion` and `getDirectory`.
 
 ## Preparing the server
 
@@ -153,6 +153,29 @@ static final SeanceExtension SERVER = SeanceExtension.with(server -> server
 ```
 
 Without JUnit, use `TestServer.builder()` and close the server at the end.
+
+### One server for several classes
+
+Starting the server is the slowest part. Classes that use the same plugins can share one, by giving it a name:
+
+```java
+@PluginTest(value = "build/libs/clans.jar", server = "clans")
+class ClansTest {
+```
+
+When you register the extension yourself, keep it in a constant and use it in each class:
+
+```java
+class Servers {
+    static final SeanceExtension CLANS = SeanceExtension.shared("clans", server -> server
+            .plugin(Path.of("build/libs/clans.jar"))
+            .file("plugins/Clans/config.yml", "max-members: 2"));
+}
+```
+
+The first class starts the server and JUnit stops it at the end. Players leave after each test, but the world and what the
+plugins saved stay, so a class can find what another one left. Shared classes can't run in parallel. The folder is
+`build/seance/<name>`.
 
 After a run, the server stays in `build/seance/<test class>`. `console.log` has its output, and `players` has everything
 seen by each player of a failed test, even if they had already left.

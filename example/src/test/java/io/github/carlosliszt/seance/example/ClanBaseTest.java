@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author Carlos Miguel
  * @since 1.1.0
  */
-@PluginTest("build/libs/clans.jar")
+@PluginTest(value = "build/libs/clans.jar", server = "clans")
 class ClanBaseTest {
 
     private static final int GROUND = 101;
